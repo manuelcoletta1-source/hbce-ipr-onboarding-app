@@ -28,7 +28,13 @@ export type PrivateBlobBody =
   | ArrayBuffer
   | Uint8Array;
 
+export type PrivateArtifactUploadReservation = {
+  readonly artifactId: string;
+  readonly blobReference: string;
+};
+
 export type UploadPrivateArtifactInput = {
+  readonly reservation?: PrivateArtifactUploadReservation;
   readonly onboardingId: string;
   readonly subjectId: string;
   readonly artifactKind: PrivateArtifactKind;
@@ -61,6 +67,7 @@ export type PrivateBlobPut = (
     readonly access: "private";
     readonly contentType: string;
     readonly addRandomSuffix: false;
+    readonly allowOverwrite: false;
   }
 ) => Promise<PutBlobResult>;
 
@@ -183,7 +190,40 @@ export class PrivateBlobArtifactStore {
     assertNonEmpty(input.subjectId, "subjectId");
     assertNonEmpty(input.mimeType, "mimeType");
 
-    const pathname = createPrivatePathname(input.artifactKind);
+    const reservation = input.reservation;
+
+    if (reservation) {
+      const uuidPattern =
+        /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+
+      const prefix =
+        "hbce-private/photo-evidence/";
+
+      if (
+        input.artifactKind !== "PHOTO_EVIDENCE" ||
+        !reservation.artifactId.startsWith("artifact_") ||
+        !uuidPattern.test(
+          reservation.artifactId.slice("artifact_".length)
+        ) ||
+        !reservation.blobReference.startsWith(prefix) ||
+        !uuidPattern.test(
+          reservation.blobReference.slice(prefix.length)
+        )
+      ) {
+        throw new PrivateBlobArtifactStoreError(
+          "INVALID_INPUT",
+          "Invalid PHOTO3 upload reservation."
+        );
+      }
+    }
+
+    const pathname =
+      reservation?.blobReference ??
+      createPrivatePathname(input.artifactKind);
+
+    const artifactId =
+      reservation?.artifactId ??
+      createArtifactId();
     const sha256 = await sha256Hex(input.body);
     const sizeBytes = getBodySize(input.body);
     const uploadBody = normalizeUploadBody(
@@ -198,13 +238,15 @@ export class PrivateBlobArtifactStore {
       {
         access: "private",
         contentType: input.mimeType,
-        addRandomSuffix: false
+        addRandomSuffix: false,
+        allowOverwrite: false
       }
     );
 
     if (
       typeof uploaded.pathname !== "string" ||
-      uploaded.pathname.trim().length === 0
+      uploaded.pathname.trim().length === 0 ||
+      uploaded.pathname !== pathname
     ) {
       throw new PrivateBlobArtifactStoreError(
         "INVALID_INPUT",
@@ -213,7 +255,7 @@ export class PrivateBlobArtifactStore {
     }
 
     return {
-      artifactId: createArtifactId(),
+      artifactId,
       onboardingId: input.onboardingId,
       subjectId: input.subjectId,
       artifactKind: input.artifactKind,

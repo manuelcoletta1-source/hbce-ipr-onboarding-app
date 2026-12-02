@@ -43,15 +43,14 @@ describe("private Vercel Blob artifact store", () => {
     const { operations, put } = createOperations();
     const body = new Uint8Array([1, 2, 3, 4]);
 
-    put.mockResolvedValue({
+    put.mockImplementation(async (pathname) => ({
       url: "https://private.example/blob",
       downloadUrl: "https://private.example/blob?download=1",
-      pathname:
-        "hbce-private/identity-document/generated-blob",
+      pathname,
       etag: "etag-upload",
       contentType: "application/pdf",
       contentDisposition: "inline"
-    });
+    }));
 
     const store = new PrivateBlobArtifactStore(
       operations,
@@ -86,7 +85,8 @@ describe("private Vercel Blob artifact store", () => {
     expect(options).toEqual({
       access: "private",
       contentType: "application/pdf",
-      addRandomSuffix: false
+      addRandomSuffix: false,
+      allowOverwrite: false
     });
 
     expect(result).toEqual({
@@ -96,8 +96,7 @@ describe("private Vercel Blob artifact store", () => {
       onboardingId: "onb_server_001",
       subjectId: "sub_server_001",
       artifactKind: "IDENTITY_DOCUMENT",
-      blobReference:
-        "hbce-private/identity-document/generated-blob",
+      blobReference: pathname,
       sha256: await sha256Hex(body),
       mimeType: "application/pdf",
       sizeBytes: 4,
