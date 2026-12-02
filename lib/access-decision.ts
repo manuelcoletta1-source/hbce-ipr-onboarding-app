@@ -83,7 +83,13 @@ function hasReachedOperationalCertificatePhase(record: JokerC2AccessDecisionInpu
 }
 
 function hasOperationalCertificateHash(record: JokerC2AccessDecisionInput): boolean {
-  return hasText(record.latestPhaseCertificateHash);
+  const digest = record.latestPhaseCertificateHash;
+
+  return (
+    typeof digest === "string" &&
+    digest.length === 64 &&
+    !/[^0-9a-f]/.test(digest)
+  );
 }
 
 function hasBlockingRevocationState(record: JokerC2AccessDecisionInput): boolean {
@@ -219,6 +225,12 @@ export function evaluateAccessDecision(record: JokerC2AccessDecisionInput): Deci
   if (!hasReachedOperationalCertificatePhase(record)) {
     return deny(
       "Final operational certificate phase has not been reached. Certificate 09 is required before JOKER-C2 access."
+    );
+  }
+
+  if (record.jokerC2AccessStatus !== "enabled") {
+    return deny(
+      "Explicit canonical access status is not enabled."
     );
   }
 

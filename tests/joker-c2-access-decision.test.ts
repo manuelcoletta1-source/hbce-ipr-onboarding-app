@@ -20,10 +20,11 @@ function buildFullyQualifiedApprovedRecord(): OnboardingRecord {
     ...approvedOnboardingRecord,
     currentStep: "phase_9_operational_certificate",
     latestPhaseNumber: 9,
+    jokerC2AccessStatus: "enabled",
     latestPhaseCertificateFileName:
       "hbce-ipr-09-operational-certificate.hbce.json",
     latestPhaseCertificateHash:
-      "sha256_demo_operational_certificate_hash"
+      "0c8aefbc791a99a4801fe9b9c5e482845d19331650b7ae62eec12b70813617c7"
   };
 }
 
@@ -150,5 +151,62 @@ describe("canonical JOKER-C2 access decision", () => {
     ).toContain(
       "Subject identifier is missing"
     );
+  });
+});
+
+
+describe("CIRCUIT-001 strict access boundary", () => {
+  it.each([
+    "",
+    "sha256_demo_operational_certificate_hash",
+    "a".repeat(63),
+    "a".repeat(65),
+    "g".repeat(64),
+    "A".repeat(64),
+    "a".repeat(64) + "\n"
+  ])("rejects malformed certificate digest %j", (digest) => {
+    const record = {
+      ...buildFullyQualifiedApprovedRecord(),
+      latestPhaseCertificateHash: digest
+    };
+
+    expect(canAccessJokerC2(record)).toBe(false);
+  });
+
+  it.each([
+    "denied",
+    "pending",
+    "disabled",
+    "revoked",
+    "suspended"
+  ] as const)("rejects non-enabled access state %s", (status) => {
+    const record = {
+      ...buildFullyQualifiedApprovedRecord(),
+      jokerC2AccessStatus: status
+    };
+
+    expect(canAccessJokerC2(record)).toBe(false);
+  });
+
+  it("rejects missing explicit access state", () => {
+    const record = {
+      ...buildFullyQualifiedApprovedRecord(),
+      jokerC2AccessStatus: undefined
+    };
+
+    expect(
+      canAccessJokerC2(
+        record as unknown as OnboardingRecord
+      )
+    ).toBe(false);
+  });
+
+  it("preserves the legacy final phase boundary", () => {
+    const record = {
+      ...buildFullyQualifiedApprovedRecord(),
+      latestPhaseNumber: 8 as const
+    };
+
+    expect(canAccessJokerC2(record)).toBe(false);
   });
 });
