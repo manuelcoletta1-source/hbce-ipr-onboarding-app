@@ -28,7 +28,6 @@ lerna-debug.log*
 # Environment variables
 .env
 .env.*
-!.env.example
 
 # Local runtime data
 .tmp/
@@ -113,3 +112,6 @@ coverage/
 *.bak
 *.backup
 .vercel/
+.vercel
+.env*
+!.env.example
