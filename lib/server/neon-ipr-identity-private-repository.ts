@@ -37,6 +37,14 @@ export type PrivateIdentityCustodyResult = {
   readonly runtimeAuthorized: false;
 };
 
+const LOCK_ONBOARDING_SQL = `
+SELECT onboarding_id, subject_id
+FROM hbce_onboardings
+WHERE onboarding_id = $1
+  AND subject_id = $2
+FOR UPDATE
+`;
+
 const LOCK_SESSION_SQL = `
 SELECT session_id
 FROM hbce_onboarding_sessions
@@ -48,7 +56,7 @@ FOR UPDATE
 
 const INSERT_PRIVATE_DECLARATION_SQL = `
 WITH authority_time AS MATERIALIZED (
-  SELECT clock_timestamp() AS now_at
+  SELECT statement_timestamp() AS now_at
 ),
 eligible AS (
   SELECT
@@ -244,6 +252,13 @@ export class NeonIprIdentityPrivateRepository {
       const rows = await this.executor.transaction(
         [
           {
+            query: LOCK_ONBOARDING_SQL,
+            parameters: [
+              a.onboardingId,
+              a.subjectId
+            ]
+          },
+          {
             query: LOCK_SESSION_SQL,
             parameters: binding
           },
@@ -268,19 +283,25 @@ export class NeonIprIdentityPrivateRepository {
       );
 
       if (
-        rows.length === 2 &&
-        rows[1]?.length === 0
+        rows.length === 3 &&
+        rows[2]?.length === 0
       ) {
         return result("DENIED_OR_CONFLICT");
       }
 
-      const row = rows[1]?.[0];
+      const row = rows[2]?.[0];
 
       if (
-        rows.length !== 2 ||
+        rows.length !== 3 ||
         rows[0]?.length !== 1 ||
-        rows[0]?.[0]?.session_id !== a.sessionId ||
+        rows[0]?.[0]?.onboarding_id !==
+          a.onboardingId ||
+        rows[0]?.[0]?.subject_id !==
+          a.subjectId ||
         rows[1]?.length !== 1 ||
+        rows[1]?.[0]?.session_id !==
+          a.sessionId ||
+        rows[2]?.length !== 1 ||
         !row ||
         row.record_id !== input.recordId ||
         row.request_id !== input.requestId ||

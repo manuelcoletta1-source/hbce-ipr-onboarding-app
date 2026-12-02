@@ -118,12 +118,16 @@ function expected(
 }
 
 describe("IPR private custody repository", () => {
-  it("stores only through a two-statement transaction",
+  it("stores only through a three-statement transaction",
     async () => {
       const input = buildInput();
       const h = harness();
 
       h.transaction.mockResolvedValue([
+        [{
+          onboarding_id: input.authority.onboardingId,
+          subject_id: input.authority.subjectId
+        }],
         [{ session_id: input.authority.sessionId }],
         [buildRow(input)]
       ]);
@@ -141,18 +145,26 @@ describe("IPR private custody repository", () => {
         readOnly: false
       });
 
-      expect(call[0]).toHaveLength(2);
+      expect(call[0]).toHaveLength(3);
 
       expect(call[0][0]?.query)
         .toContain("FOR UPDATE");
 
       expect(call[0][0]?.parameters).toEqual([
+        input.authority.onboardingId,
+        input.authority.subjectId
+      ]);
+
+      expect(call[0][1]?.query)
+        .toContain("FOR UPDATE");
+
+      expect(call[0][1]?.parameters).toEqual([
         input.authority.sessionId,
         input.authority.onboardingId,
         input.authority.subjectId
       ]);
 
-      expect(call[0][1]?.parameters).toEqual([
+      expect(call[0][2]?.parameters).toEqual([
         input.authority.sessionId,
         input.authority.onboardingId,
         input.authority.subjectId,
@@ -240,6 +252,10 @@ describe("IPR private custody repository", () => {
       const h = harness();
 
       h.transaction.mockResolvedValue([
+        [{
+          onboarding_id: input.authority.onboardingId,
+          subject_id: input.authority.subjectId
+        }],
         [{ session_id: input.authority.sessionId }],
         []
       ]);
@@ -269,6 +285,10 @@ describe("IPR private custody repository", () => {
       const h = harness();
 
       h.transaction.mockResolvedValue([
+        [{
+          onboarding_id: input.authority.onboardingId,
+          subject_id: input.authority.subjectId
+        }],
         [{ session_id: input.authority.sessionId }],
         [{ ...buildRow(input), ...override }]
       ]);
@@ -286,7 +306,68 @@ describe("IPR private custody repository", () => {
       const h = harness();
 
       h.transaction.mockResolvedValue([
+        [{
+          onboarding_id: input.authority.onboardingId,
+          subject_id: input.authority.subjectId
+        }],
         [],
+        [buildRow(input)]
+      ]);
+
+      expect(await h.repository.store(input))
+        .toEqual(expected("OUTCOME_UNKNOWN"));
+    }
+  );
+
+
+  it("does not confirm persistence without an onboarding lock",
+    async () => {
+      const input = buildInput();
+      const h = harness();
+
+      h.transaction.mockResolvedValue([
+        [],
+        [{ session_id: input.authority.sessionId }],
+        [buildRow(input)]
+      ]);
+
+      expect(await h.repository.store(input))
+        .toEqual(expected("OUTCOME_UNKNOWN"));
+
+      expect(h.transaction).toHaveBeenCalledTimes(1);
+    }
+  );
+
+  it("rejects a foreign onboarding lock acknowledgement",
+    async () => {
+      const input = buildInput();
+      const h = harness();
+
+      h.transaction.mockResolvedValue([
+        [{
+          onboarding_id: "foreign-onboarding",
+          subject_id: input.authority.subjectId
+        }],
+        [{ session_id: input.authority.sessionId }],
+        [buildRow(input)]
+      ]);
+
+      expect(await h.repository.store(input))
+        .toEqual(expected("OUTCOME_UNKNOWN"));
+    }
+  );
+
+  it("rejects a foreign subject lock acknowledgement",
+    async () => {
+      const input = buildInput();
+      const h = harness();
+
+      h.transaction.mockResolvedValue([
+        [{
+          onboarding_id: input.authority.onboardingId,
+          subject_id: "foreign-subject"
+        }],
+        [{ session_id: input.authority.sessionId }],
         [buildRow(input)]
       ]);
 
@@ -301,6 +382,10 @@ describe("IPR private custody repository", () => {
       const h = harness();
 
       h.transaction.mockResolvedValue([
+        [{
+          onboarding_id: input.authority.onboardingId,
+          subject_id: input.authority.subjectId
+        }],
         [{ session_id: input.authority.sessionId }],
         [buildRow(input), buildRow(input)]
       ]);
@@ -332,6 +417,10 @@ describe("IPR private custody repository", () => {
       const h = harness();
 
       h.transaction.mockResolvedValue([
+        [{
+          onboarding_id: input.authority.onboardingId,
+          subject_id: input.authority.subjectId
+        }],
         [{ session_id: input.authority.sessionId }],
         []
       ]);
@@ -339,12 +428,12 @@ describe("IPR private custody repository", () => {
       await h.repository.store(input);
 
       const sql =
-        h.transaction.mock.calls[0]?.[0][1]?.query;
+        h.transaction.mock.calls[0]?.[0][2]?.query;
 
       expect(sql).toBeDefined();
 
       for (const predicate of [
-        "clock_timestamp()",
+        "statement_timestamp()",
         "CONTACT_VERIFIED",
         "revocation_state = 'clear'",
         "absolute_expires_at > t.now_at",
