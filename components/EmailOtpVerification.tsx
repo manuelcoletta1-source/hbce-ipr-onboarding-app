@@ -620,11 +620,11 @@ export default function EmailOtpVerification({
           </p>
 
           <h2>
-            Verifica l&apos;email prima di generare il Certificato 01.
+            Verifica l&apos;email per continuare la registrazione IPR.
           </h2>
 
           <p className="hbce-muted">
-            Il primo certificato HBCE-IPR può essere generato soltanto dopo
+            La registrazione richiede
             la verifica dell&apos;email tramite un codice temporaneo.
           </p>
         </div>
@@ -730,7 +730,7 @@ export default function EmailOtpVerification({
             </strong>
 
             <p>
-              L&apos;email è stata verificata per il Certificato 01.
+              L&apos;email è stata verificata per la registrazione IPR.
             </p>
           </div>
         ) : null}

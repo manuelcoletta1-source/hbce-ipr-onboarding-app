@@ -449,9 +449,9 @@ export default function PhoneOtpVerification({
       <div className="hbce-stack">
         <div>
           <p className="hbce-kicker">Verifica telefono</p>
-          <h2>Verifica il telefono prima di generare il Certificato 01.</h2>
+          <h2>Verifica il telefono per continuare la registrazione IPR.</h2>
           <p className="hbce-muted">
-            Il primo certificato HBCE-IPR può essere generato soltanto dopo
+            La registrazione richiede
             la verifica del telefono tramite un codice SMS temporaneo.
           </p>
         </div>
@@ -520,7 +520,7 @@ export default function PhoneOtpVerification({
         {isVerified ? (
           <div className="hbce-upload-status hbce-upload-status--valid">
             <strong>PHONE_VERIFIED</strong>
-            <p>Il numero di telefono è stato verificato per il Certificato 01.</p>
+            <p>Il numero di telefono è stato verificato per la registrazione IPR.</p>
           </div>
         ) : null}
       </div>
