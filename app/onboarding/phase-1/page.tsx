@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 
 import EmailOtpVerification from "@/components/EmailOtpVerification";
 import PhoneOtpVerification from "@/components/PhoneOtpVerification";
@@ -172,6 +173,13 @@ export default function IprContactRegistrationPage() {
             <p>
               Accesso JOKER-C2 non ancora autorizzato.
             </p>
+
+            <Link
+              href="/onboarding/identification"
+              className="hbce-btn hbce-btn--primary"
+            >
+              Continua con l'identificazione
+            </Link>
           </section>
         )}
       </section>
