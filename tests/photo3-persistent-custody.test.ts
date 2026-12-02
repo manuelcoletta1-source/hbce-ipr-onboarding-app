@@ -99,8 +99,9 @@ function fixture() {
 
   const insert = vi.fn<
     Photo3PersistentDependencies["metadata"]["insert"]
-  >(async () => {
+  >(async artifact => {
     events.push("REGISTER");
+    return artifact;
   });
 
   const linkArtifact = vi.fn<
@@ -425,5 +426,39 @@ describe("PHOTO3 persistent custody", () => {
       stage: "UPLOAD_FRONT",
       reconciliationRecorded: false
     });
+  });
+});
+
+describe("PHOTO3 registered metadata integrity", () => {
+  it("rejects inconsistent registered metadata", async () => {
+    const f = fixture();
+
+    f.insert.mockImplementationOnce(
+      async artifact => ({
+        ...artifact,
+        subjectId: "OTHER-SUBJECT"
+      })
+    );
+
+    await expect(
+      acquirePersistentPhoto3(
+        authority,
+        await validForm(),
+        f.dependencies
+      )
+    ).rejects.toMatchObject({
+      stage: "REGISTER_FRONT",
+      reconciliationRecorded: true
+    });
+
+    expect(f.upload).toHaveBeenCalledTimes(1);
+
+    expect(f.linkArtifact)
+      .not.toHaveBeenCalled();
+
+    expect(f.finish).toHaveBeenCalledWith(
+      expect.objectContaining(authority),
+      "RECONCILIATION_REQUIRED"
+    );
   });
 });

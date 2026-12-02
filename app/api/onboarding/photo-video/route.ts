@@ -29,6 +29,31 @@ import {
   PHOTO3_MAX_REQUEST_BYTES
 } from "@/lib/server/photo3-multipart";
 
+import {
+  acquirePersistentPhoto3
+} from "@/lib/server/photo3-persistent-custody";
+
+import {
+  createNeonPhoto3AcquisitionRepository
+} from "@/lib/server/neon-photo3-acquisition-repository";
+
+import {
+  createNeonPhoto3UploadIntentRepository
+} from "@/lib/server/neon-photo3-upload-intent-repository";
+
+import {
+  createNeonPhoto3StatusRepository,
+  type Photo3Status
+} from "@/lib/server/neon-photo3-status-repository";
+
+import {
+  createNeonPrivateArtifactMetadataRepository
+} from "@/lib/server/neon-private-artifact-repository";
+
+import {
+  createPrivateBlobArtifactStore
+} from "@/lib/server/private-blob-artifact-store";
+
 export const runtime = "nodejs";
 
 const sessionRuntime =
@@ -42,96 +67,218 @@ const httpTrustAdapter =
     sessionRuntime
   );
 
+const statusRepository =
+  createNeonPhoto3StatusRepository();
+
+function custodyEnabled(): boolean {
+  return process.env.HBCE_PHOTO3_CUSTODY_ENABLED
+    === "true";
+}
+
+function respond(
+  body: object,
+  status = 200
+) {
+  return NextResponse.json(body, {
+    status,
+    headers: {
+      "Cache-Control": "no-store"
+    }
+  });
+}
+
 function failure(
   status: number,
   code: string
 ) {
-  return NextResponse.json(
-    {
-      ok: false,
-      status: "error",
-      data: {
-        evidence_persisted: false,
-        liveness_verified: false,
-        joker_c2_access_status: "denied"
-      },
-      error: { code }
+  return respond({
+    ok: false,
+    status: "error",
+    data: {
+      evidence_persisted: null,
+      liveness_verified: false,
+      joker_c2_access_status: "denied"
     },
-    {
-      status,
-      headers: {
-        "Cache-Control": "no-store"
-      }
-    }
+    error: { code }
+  }, status);
+}
+
+async function authorize(
+  request: NextRequest,
+  requestPolicy:
+    "SAFE_READ" | "STATE_CHANGING"
+) {
+  return httpTrustAdapter.authorize({
+    request,
+    requestPolicy,
+    requiredState: "CONTACT_VERIFIED"
+  });
+}
+
+function authorizationFailure(
+  error: unknown
+) {
+  if (
+    error instanceof
+      OnboardingNextHttpTrustAdapterError
+  ) {
+    return failure(
+      error.httpStatus,
+      "PHOTO3_SESSION_NOT_AUTHORIZED"
+    );
+  }
+
+  return failure(
+    503,
+    "PHOTO3_SESSION_TRUST_UNAVAILABLE"
   );
 }
 
-export async function GET() {
-  return NextResponse.json(
-    {
-      ok: true,
-      status: "hold",
-      data: {
-        mode: "PHOTO3_VALIDATION_ONLY",
-        required_photos: [
-          "FRONT", "LEFT", "RIGHT"
-        ],
-        video_required: false,
-        max_request_bytes:
-          PHOTO3_MAX_REQUEST_BYTES,
-        evidence_persistence_available: false,
-        liveness_verified: false,
-        joker_c2_access_status: "denied"
-      }
-    },
-    {
-      headers: {
-        "Cache-Control": "no-store"
-      }
+function projectStatus(
+  current: Photo3Status | null
+) {
+  return {
+    acquisition_id:
+      current?.acquisitionId ?? null,
+    custody_status:
+      current?.status ?? "NOT_STARTED",
+    intent_count:
+      current?.intentCount ?? 0,
+    linked_count:
+      current?.linkedCount ?? 0,
+    evidence_persisted:
+      current?.status === "COMPLETE"
+        ? true
+        : current === null
+          ? false
+          : null,
+    verification_status:
+      "MANUAL_REVIEW_REQUIRED",
+    liveness_verified: false,
+    joker_c2_access_status: "denied"
+  };
+}
+
+function statusResponse(
+  current: Photo3Status | null
+) {
+  return respond({
+    ok: true,
+    status: "success",
+    data: {
+      mode: "PHOTO3_PRIVATE_CUSTODY",
+      required_photos: [
+        "FRONT", "LEFT", "RIGHT"
+      ],
+      video_required: false,
+      max_request_bytes:
+        PHOTO3_MAX_REQUEST_BYTES,
+      evidence_persistence_available:
+        custodyEnabled(),
+      submission_allowed:
+        custodyEnabled() && current === null,
+      ...projectStatus(current)
     }
-  );
+  });
+}
+
+export async function GET(
+  request: NextRequest
+) {
+  let authority;
+
+  try {
+    authority = await authorize(
+      request,
+      "SAFE_READ"
+    );
+  } catch (error) {
+    return authorizationFailure(error);
+  }
+
+  if (
+    !authority.subjectId ||
+    !authority.onboardingId
+  ) {
+    return failure(
+      403,
+      "PHOTO3_AUTHORITY_BINDING_REQUIRED"
+    );
+  }
+
+  try {
+    const current =
+      await statusRepository.getActive(
+        authority
+      );
+
+    return statusResponse(current);
+  } catch {
+    return failure(
+      503,
+      "PHOTO3_STATUS_UNAVAILABLE"
+    );
+  }
 }
 
 export async function POST(
   request: NextRequest
 ) {
+  let authority;
+
   try {
-    const authority =
-      await httpTrustAdapter.authorize({
-        request,
-        requestPolicy: "STATE_CHANGING",
-        requiredState: "CONTACT_VERIFIED"
-      });
-
-    if (
-      !authority.subjectId ||
-      !authority.onboardingId
-    ) {
-      return failure(
-        403,
-        "PHOTO3_AUTHORITY_BINDING_REQUIRED"
-      );
-    }
+    authority = await authorize(
+      request,
+      "STATE_CHANGING"
+    );
   } catch (error) {
-    if (
-      error instanceof
-      OnboardingNextHttpTrustAdapterError
-    ) {
-      return failure(
-        error.httpStatus,
-        "PHOTO3_SESSION_NOT_AUTHORIZED"
-      );
-    }
+    return authorizationFailure(error);
+  }
 
+  if (
+    !authority.subjectId ||
+    !authority.onboardingId
+  ) {
+    return failure(
+      403,
+      "PHOTO3_AUTHORITY_BINDING_REQUIRED"
+    );
+  }
+
+  if (!custodyEnabled()) {
     return failure(
       503,
-      "PHOTO3_SESSION_TRUST_UNAVAILABLE"
+      "PHOTO3_PRIVATE_CUSTODY_DISABLED"
     );
   }
 
   try {
-    const form = await readPhoto3Form(request);
+    const current =
+      await statusRepository.getActive(
+        authority
+      );
 
+    if (current !== null) {
+      return respond({
+        ok: false,
+        status: "conflict",
+        data: projectStatus(current),
+        error: {
+          code: "PHOTO3_ACTIVE_ACQUISITION_EXISTS"
+        }
+      }, 409);
+    }
+  } catch {
+    return failure(
+      503,
+      "PHOTO3_STATUS_UNAVAILABLE"
+    );
+  }
+
+  let form: FormData;
+
+  try {
+    form = await readPhoto3Form(request);
     await parsePhoto3Form(form);
   } catch (error) {
     if (
@@ -150,11 +297,53 @@ export async function POST(
     );
   }
 
-  // Validation does not establish custody.
-  // No certificate or identity authority is issued.
+  try {
+    const result =
+      await acquirePersistentPhoto3(
+        authority,
+        form,
+        {
+          acquisitions:
+            createNeonPhoto3AcquisitionRepository(),
+          intents:
+            createNeonPhoto3UploadIntentRepository(),
+          blob:
+            createPrivateBlobArtifactStore(),
+          metadata:
+            createNeonPrivateArtifactMetadataRepository()
+        }
+      );
 
-  return failure(
-    503,
-    "PHOTO3_PRIVATE_CUSTODY_NOT_AVAILABLE"
-  );
+    const confirmed =
+      await statusRepository.getActive(
+        authority
+      );
+
+    if (
+      !confirmed ||
+      confirmed.status !== "COMPLETE" ||
+      confirmed.acquisitionId !==
+        result.acquisitionId
+    ) {
+      return failure(
+        503,
+        "PHOTO3_COMPLETION_UNCONFIRMED"
+      );
+    }
+
+    return respond({
+      ok: true,
+      status: "success",
+      data: projectStatus(confirmed)
+    }, 201);
+
+  } catch {
+    // Never retry or delete automatically.
+    // The persistent outcome may be uncertain.
+
+    return failure(
+      503,
+      "PHOTO3_CUSTODY_UNCONFIRMED"
+    );
+  }
 }

@@ -52,7 +52,7 @@ export type Photo3PersistentDependencies = {
   readonly metadata: {
     insert(
       artifact: PrivateArtifactMetadata
-    ): Promise<void>;
+    ): Promise<PrivateArtifactMetadata>;
   };
 };
 
@@ -171,9 +171,25 @@ export async function acquirePersistentPhoto3(
 
       stage = `REGISTER_${photo.pose}`;
 
-      await dependencies.metadata.insert(
-        artifact
-      );
+      const registered =
+        await dependencies.metadata.insert(
+          artifact
+        );
+
+      if (
+        registered.artifactId !== intent.artifactId ||
+        registered.blobReference !== intent.blobReference ||
+        registered.subjectId !== binding.subjectId ||
+        registered.onboardingId !== binding.onboardingId ||
+        registered.artifactKind !== "PHOTO_EVIDENCE" ||
+        registered.sha256 !== intent.sha256 ||
+        registered.mimeType !== intent.mimeType ||
+        registered.sizeBytes !== intent.sizeBytes
+      ) {
+        throw new Error(
+          "PHOTO3_REGISTERED_METADATA_MISMATCH"
+        );
+      }
 
       stage = `LINK_${photo.pose}`;
 
