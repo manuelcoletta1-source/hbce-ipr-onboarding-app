@@ -130,9 +130,9 @@ export const HBCE_IPR_PHASE_DEFINITIONS: readonly HbceIprPhaseDefinition[] = [
     expected_previous_phase: "OFFICIAL_DOCUMENT_SUBMITTED",
     expected_previous_file_name: "hbce-ipr-03-official-document.hbce.json",
     next_required_phase: "PRIVACY_COMPLIANCE",
-    title: "Fase 4 — Verifica presenza con foto e video",
+    title: "Fase 4 — Acquisizione fotografica",
     description:
-      "Carica il Certificato 03 e fornisci una fotografia del volto e un video di verifica. Il sistema registra riferimenti, hash SHA-256, dichiarazioni e stato della revisione. La presentazione dei file non equivale all'approvazione dell'identità.",
+      "Fornisci tre fotografie del volto tramite una sessione autenticata. La custodia delle evidenze non equivale alla verifica dell'identità o della presenza in vita. La prosecuzione richiede un certificato compatibile emesso secondo la procedura autorizzata.",
     requires_previous_certificate: true,
     requires_hbce_operator: false,
     required_fields: [
