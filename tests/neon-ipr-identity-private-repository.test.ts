@@ -13,6 +13,13 @@ import {
 vi.mock("server-only", () => ({}));
 
 import {
+  ATOMIC_LOCK_ONBOARDING_SQL,
+  ATOMIC_LOCK_SESSION_SQL,
+  ATOMIC_LOCK_KEY_SQL,
+  ATOMIC_INSERT_PRIVATE_DECLARATION_SQL
+} from "../lib/server/ipr-private-custody-atomic-sql";
+
+import {
   NeonIprIdentityPrivateRepository,
   type PrivateIdentityCustodyInput
 } from "../lib/server/neon-ipr-identity-private-repository";
@@ -85,6 +92,14 @@ function buildRow(input: PrivateIdentityCustodyInput) {
     ipr_issuance_authorized: false,
     runtime_authorized: false
   };
+}
+
+function keyLock(input: PrivateIdentityCustodyInput) {
+  return [{
+    key_id: input.keyId,
+    onboarding_id: input.authority.onboardingId,
+    subject_id: input.authority.subjectId
+  }];
 }
 
 function harness() {
@@ -291,6 +306,7 @@ describe("IPR private custody repository", () => {
           subject_id: input.authority.subjectId
         }],
         [{ session_id: input.authority.sessionId }],
+        keyLock(input),
         [buildRow(input)]
       ]);
 
@@ -345,6 +361,7 @@ describe("IPR private custody repository", () => {
           subject_id: original.authority.subjectId
         }],
         [{ session_id: original.authority.sessionId }],
+        keyLock(original),
         [buildRow(original)]
       ]);
 
@@ -360,7 +377,7 @@ describe("IPR private custody repository", () => {
       expect(await pending)
         .toEqual(expected("STORED"));
 
-      expect(h.transaction.mock.calls[0]?.[0][2]?.parameters)
+      expect(h.transaction.mock.calls[0]?.[0][3]?.parameters)
         .toEqual([
           original.authority.sessionId,
           original.authority.onboardingId,
@@ -376,7 +393,7 @@ describe("IPR private custody repository", () => {
     }
   );
 
-  it("stores only through a three-statement transaction",
+  it("stores only through a four-statement atomic transaction",
     async () => {
       const input = buildInput();
       const h = harness();
@@ -387,6 +404,7 @@ describe("IPR private custody repository", () => {
           subject_id: input.authority.subjectId
         }],
         [{ session_id: input.authority.sessionId }],
+        keyLock(input),
         [buildRow(input)]
       ]);
 
@@ -403,7 +421,15 @@ describe("IPR private custody repository", () => {
         readOnly: false
       });
 
-      expect(call[0]).toHaveLength(3);
+      expect(call[0]).toHaveLength(4);
+
+      expect(call[0].map(statement => statement.query))
+        .toEqual([
+          ATOMIC_LOCK_ONBOARDING_SQL,
+          ATOMIC_LOCK_SESSION_SQL,
+          ATOMIC_LOCK_KEY_SQL,
+          ATOMIC_INSERT_PRIVATE_DECLARATION_SQL
+        ]);
 
       expect(call[0][0]?.query)
         .toContain("FOR UPDATE");
@@ -422,7 +448,19 @@ describe("IPR private custody repository", () => {
         input.authority.subjectId
       ]);
 
+      expect(call[0][2]?.query)
+        .toContain("hbce_ipr_private_custody_keys");
+
+      expect(call[0][2]?.query)
+        .toContain("FOR UPDATE");
+
       expect(call[0][2]?.parameters).toEqual([
+        input.keyId,
+        input.authority.onboardingId,
+        input.authority.subjectId
+      ]);
+
+      expect(call[0][3]?.parameters).toEqual([
         input.authority.sessionId,
         input.authority.onboardingId,
         input.authority.subjectId,
@@ -515,6 +553,7 @@ describe("IPR private custody repository", () => {
           subject_id: input.authority.subjectId
         }],
         [{ session_id: input.authority.sessionId }],
+        keyLock(input),
         []
       ]);
 
@@ -548,6 +587,7 @@ describe("IPR private custody repository", () => {
           subject_id: input.authority.subjectId
         }],
         [{ session_id: input.authority.sessionId }],
+        keyLock(input),
         [{ ...buildRow(input), ...override }]
       ]);
 
@@ -569,6 +609,7 @@ describe("IPR private custody repository", () => {
           subject_id: input.authority.subjectId
         }],
         [],
+        keyLock(input),
         [buildRow(input)]
       ]);
 
@@ -586,6 +627,7 @@ describe("IPR private custody repository", () => {
       h.transaction.mockResolvedValue([
         [],
         [{ session_id: input.authority.sessionId }],
+        keyLock(input),
         [buildRow(input)]
       ]);
 
@@ -607,6 +649,7 @@ describe("IPR private custody repository", () => {
           subject_id: input.authority.subjectId
         }],
         [{ session_id: input.authority.sessionId }],
+        keyLock(input),
         [buildRow(input)]
       ]);
 
@@ -626,6 +669,7 @@ describe("IPR private custody repository", () => {
           subject_id: "foreign-subject"
         }],
         [{ session_id: input.authority.sessionId }],
+        keyLock(input),
         [buildRow(input)]
       ]);
 
@@ -645,6 +689,7 @@ describe("IPR private custody repository", () => {
           subject_id: input.authority.subjectId
         }],
         [{ session_id: input.authority.sessionId }],
+        keyLock(input),
         [buildRow(input), buildRow(input)]
       ]);
 
@@ -680,13 +725,14 @@ describe("IPR private custody repository", () => {
           subject_id: input.authority.subjectId
         }],
         [{ session_id: input.authority.sessionId }],
+        keyLock(input),
         []
       ]);
 
       await h.repository.store(input);
 
       const sql =
-        h.transaction.mock.calls[0]?.[0][2]?.query;
+        h.transaction.mock.calls[0]?.[0][3]?.query;
 
       expect(sql).toBeDefined();
 
@@ -701,10 +747,112 @@ describe("IPR private custody repository", () => {
         "SESSION_EXPIRED",
         "SESSION_ACTIVITY",
         "1800 seconds",
+        "k.key_state = 'ACTIVE'",
+        "hbce_ipr_private_custody_key_events",
+        "e.revision = k.revision",
+        "e.resulting_state = k.key_state",
+        "k.valid_until > statement_timestamp()",
         "ON CONFLICT DO NOTHING"
       ]) {
         expect(sql).toContain(predicate);
       }
     }
   );
+
+  it.each([
+    {
+      label: "missing key lock",
+      keyRows: []
+    },
+    {
+      label: "foreign key",
+      keyRows: [{
+        key_id: "foreign-key",
+        onboarding_id: "onboarding-synthetic-001",
+        subject_id: "subject-synthetic-001"
+      }]
+    },
+    {
+      label: "foreign onboarding",
+      keyRows: [{
+        key_id: "test-key-v1",
+        onboarding_id: "foreign-onboarding",
+        subject_id: "subject-synthetic-001"
+      }]
+    },
+    {
+      label: "foreign subject",
+      keyRows: [{
+        key_id: "test-key-v1",
+        onboarding_id: "onboarding-synthetic-001",
+        subject_id: "foreign-subject"
+      }]
+    }
+  ])("rejects inconsistent key lock: $label",
+    async ({ keyRows }) => {
+      const input = buildInput();
+      const h = harness();
+
+      h.transaction.mockResolvedValue([
+        [{
+          onboarding_id: input.authority.onboardingId,
+          subject_id: input.authority.subjectId
+        }],
+        [{ session_id: input.authority.sessionId }],
+        keyRows,
+        [buildRow(input)]
+      ]);
+
+      expect(await h.repository.store(input))
+        .toEqual(expected("OUTCOME_UNKNOWN"));
+
+      expect(h.transaction).toHaveBeenCalledTimes(1);
+      expect(h.query).not.toHaveBeenCalled();
+    }
+  );
+
+  it("denies persistence when final key authority fails",
+    async () => {
+      const input = buildInput();
+      const h = harness();
+
+      h.transaction.mockResolvedValue([
+        [{
+          onboarding_id: input.authority.onboardingId,
+          subject_id: input.authority.subjectId
+        }],
+        [{ session_id: input.authority.sessionId }],
+        keyLock(input),
+        []
+      ]);
+
+      expect(await h.repository.store(input))
+        .toEqual(expected("DENIED_OR_CONFLICT"));
+
+      expect(h.transaction).toHaveBeenCalledTimes(1);
+    }
+  );
+
+  it("rejects multiple key lock acknowledgements",
+    async () => {
+      const input = buildInput();
+      const h = harness();
+
+      h.transaction.mockResolvedValue([
+        [{
+          onboarding_id: input.authority.onboardingId,
+          subject_id: input.authority.subjectId
+        }],
+        [{ session_id: input.authority.sessionId }],
+        [...keyLock(input), ...keyLock(input)],
+        [buildRow(input)]
+      ]);
+
+      expect(await h.repository.store(input))
+        .toEqual(expected("OUTCOME_UNKNOWN"));
+
+      expect(h.transaction).toHaveBeenCalledTimes(1);
+    }
+  );
+
 });

@@ -131,7 +131,12 @@ function harness() {
       onboarding_id: binding.onboardingId,
       subject_id: binding.subjectId
     }],
-    [{ session_id: binding.sessionId }]
+    [{ session_id: binding.sessionId }],
+    [{
+      key_id: binding.keyId,
+      onboarding_id: binding.onboardingId,
+      subject_id: binding.subjectId
+    }]
   ];
 
   transaction.mockResolvedValue([
@@ -201,9 +206,21 @@ describe("HBCE integrated private custody", () => {
 
       const call = h.transaction.mock.calls[0]!;
 
-      expect(call[0]).toHaveLength(3);
+      expect(call[0]).toHaveLength(4);
+
+      expect(call[0][2]?.query)
+        .toContain("hbce_ipr_private_custody_keys");
+
+      expect(call[0][2]?.query)
+        .toContain("FOR UPDATE");
 
       expect(call[0][2]?.parameters).toEqual([
+        h.binding.keyId,
+        h.binding.onboardingId,
+        h.binding.subjectId
+      ]);
+
+      expect(call[0][3]?.parameters).toEqual([
         h.binding.sessionId,
         h.binding.onboardingId,
         h.binding.subjectId,

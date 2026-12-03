@@ -1,6 +1,13 @@
 import "server-only";
 
 import {
+  ATOMIC_LOCK_ONBOARDING_SQL,
+  ATOMIC_LOCK_SESSION_SQL,
+  ATOMIC_LOCK_KEY_SQL,
+  ATOMIC_INSERT_PRIVATE_DECLARATION_SQL
+} from "@/lib/server/ipr-private-custody-atomic-sql";
+
+import {
   createHash
 } from "node:crypto";
 
@@ -53,114 +60,6 @@ export type PrivateIdentityCustodyResult = {
   readonly iprIssuanceAuthorized: false;
   readonly runtimeAuthorized: false;
 };
-
-const LOCK_ONBOARDING_SQL = `
-SELECT onboarding_id, subject_id
-FROM hbce_onboardings
-WHERE onboarding_id = $1
-  AND subject_id = $2
-FOR UPDATE
-`;
-
-const LOCK_SESSION_SQL = `
-SELECT session_id
-FROM hbce_onboarding_sessions
-WHERE session_id = $1
-  AND onboarding_id = $2
-  AND subject_id = $3
-FOR UPDATE
-`;
-
-const INSERT_PRIVATE_DECLARATION_SQL = `
-WITH authority_time AS MATERIALIZED (
-  SELECT statement_timestamp() AS now_at
-),
-eligible AS (
-  SELECT
-    s.session_id,
-    s.onboarding_id,
-    s.subject_id
-  FROM hbce_onboarding_sessions s
-  JOIN hbce_onboardings o
-    ON o.onboarding_id = s.onboarding_id
-   AND o.subject_id = s.subject_id
-  CROSS JOIN authority_time t
-  WHERE s.session_id = $1
-    AND s.onboarding_id = $2
-    AND s.subject_id = $3
-    AND s.issued_state = 'CONTACT_VERIFIED'
-    AND o.revocation_state = 'clear'
-    AND s.issued_at <= t.now_at
-    AND s.absolute_expires_at > t.now_at
-    AND EXISTS (
-      SELECT 1
-      FROM hbce_onboarding_session_events e
-      WHERE e.session_id = s.session_id
-        AND e.event_seq = 0
-        AND e.event_type = 'SESSION_CREATED'
-    )
-    AND NOT EXISTS (
-      SELECT 1
-      FROM hbce_onboarding_session_events e
-      WHERE e.session_id = s.session_id
-        AND (
-          e.event_type IN (
-            'SESSION_ROTATED',
-            'SESSION_REVOKED',
-            'SESSION_EXPIRED'
-          )
-          OR e.occurred_at > t.now_at
-        )
-    )
-    AND COALESCE(
-      (
-        SELECT max(e.occurred_at)
-        FROM hbce_onboarding_session_events e
-        WHERE e.session_id = s.session_id
-          AND e.event_type = 'SESSION_ACTIVITY'
-      ),
-      s.issued_at
-    ) + interval '1800 seconds' > t.now_at
-)
-INSERT INTO hbce_ipr_identity_declarations (
-  envelope_version,
-  record_id,
-  subject_id,
-  onboarding_id,
-  session_id,
-  request_id,
-  key_id,
-  nonce,
-  ciphertext,
-  auth_tag,
-  ciphertext_sha256
-)
-SELECT
-  'HBCE-IPR-PRIVATE-ENVELOPE-1.1', $4,
-  subject_id,
-  onboarding_id,
-  session_id,
-  $5,
-  $6,
-  $7,
-  $8,
-  $9,
-  $10
-FROM eligible
-ON CONFLICT DO NOTHING
-RETURNING
-  record_id,
-  subject_id,
-  onboarding_id,
-  session_id,
-  request_id,
-  key_id,
-  ciphertext_sha256,
-  identity_verified,
-  source_proof_verified,
-  ipr_issuance_authorized,
-  runtime_authorized
-`;
 
 function validId(value: unknown): boolean {
   return (
@@ -335,18 +234,26 @@ export class NeonIprIdentityPrivateRepository {
       const rows = await this.executor.transaction(
         [
           {
-            query: LOCK_ONBOARDING_SQL,
+            query: ATOMIC_LOCK_ONBOARDING_SQL,
             parameters: [
               a.onboardingId,
               a.subjectId
             ]
           },
           {
-            query: LOCK_SESSION_SQL,
+            query: ATOMIC_LOCK_SESSION_SQL,
             parameters: binding
           },
           {
-            query: INSERT_PRIVATE_DECLARATION_SQL,
+            query: ATOMIC_LOCK_KEY_SQL,
+            parameters: [
+              input.keyId,
+              a.onboardingId,
+              a.subjectId
+            ]
+          },
+          {
+            query: ATOMIC_INSERT_PRIVATE_DECLARATION_SQL,
             parameters: [
               ...binding,
               input.recordId,
@@ -366,16 +273,16 @@ export class NeonIprIdentityPrivateRepository {
       );
 
       if (
-        rows.length === 3 &&
-        rows[2]?.length === 0
+        rows.length === 4 &&
+        rows[3]?.length === 0
       ) {
         return result("DENIED_OR_CONFLICT");
       }
 
-      const row = rows[2]?.[0];
+      const row = rows[3]?.[0];
 
       if (
-        rows.length !== 3 ||
+        rows.length !== 4 ||
         rows[0]?.length !== 1 ||
         rows[0]?.[0]?.onboarding_id !==
           a.onboardingId ||
@@ -385,6 +292,13 @@ export class NeonIprIdentityPrivateRepository {
         rows[1]?.[0]?.session_id !==
           a.sessionId ||
         rows[2]?.length !== 1 ||
+        rows[2]?.[0]?.key_id !==
+          input.keyId ||
+        rows[2]?.[0]?.onboarding_id !==
+          a.onboardingId ||
+        rows[2]?.[0]?.subject_id !==
+          a.subjectId ||
+        rows[3]?.length !== 1 ||
         !row ||
         row.record_id !== input.recordId ||
         row.request_id !== input.requestId ||
