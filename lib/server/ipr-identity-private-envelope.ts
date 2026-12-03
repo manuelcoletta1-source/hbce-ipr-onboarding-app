@@ -16,11 +16,19 @@ import {
 } from "@/lib/ipr-strict-intake-json";
 
 export const IDENTITY_ENVELOPE_VERSION =
-  "HBCE-IPR-PRIVATE-ENVELOPE-1.0" as const;
+  "HBCE-IPR-PRIVATE-ENVELOPE-1.1" as const;
+
+export const IDENTITY_ENVELOPE_PURPOSE =
+  "HBCE-IPR-IDENTITY-DECLARATION-CUSTODY" as const;
+
+export const IDENTITY_ENVELOPE_CONTRACT =
+  "HBCE-IPR-INTAKE-001:0.1" as const;
 
 export type IdentityEnvelopeBinding = {
   readonly subjectId: string;
   readonly onboardingId: string;
+  readonly sessionId: string;
+  readonly requestId: string;
   readonly recordId: string;
   readonly keyId: string;
 };
@@ -53,6 +61,8 @@ function aad(binding: IdentityEnvelopeBinding): Buffer {
   const values = [
     binding.subjectId,
     binding.onboardingId,
+    binding.sessionId,
+    binding.requestId,
     binding.recordId,
     binding.keyId
   ];
@@ -65,6 +75,8 @@ function aad(binding: IdentityEnvelopeBinding): Buffer {
     JSON.stringify([
       IDENTITY_ENVELOPE_VERSION,
       "AES-256-GCM",
+      IDENTITY_ENVELOPE_PURPOSE,
+      IDENTITY_ENVELOPE_CONTRACT,
       ...values
     ]),
     "utf8"

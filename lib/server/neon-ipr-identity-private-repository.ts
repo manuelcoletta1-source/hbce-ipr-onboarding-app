@@ -106,6 +106,7 @@ eligible AS (
     ) + interval '1800 seconds' > t.now_at
 )
 INSERT INTO hbce_ipr_identity_declarations (
+  envelope_version,
   record_id,
   subject_id,
   onboarding_id,
@@ -118,7 +119,7 @@ INSERT INTO hbce_ipr_identity_declarations (
   ciphertext_sha256
 )
 SELECT
-  $4,
+  'HBCE-IPR-PRIVATE-ENVELOPE-1.1', $4,
   subject_id,
   onboarding_id,
   session_id,

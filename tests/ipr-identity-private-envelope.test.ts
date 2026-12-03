@@ -34,6 +34,8 @@ const raw = JSON.stringify(fixture);
 const binding = {
   subjectId: "subject-synthetic-001",
   onboardingId: "onboarding-synthetic-001",
+  sessionId: "session-synthetic-001",
+  requestId: "request-synthetic-001",
   recordId: "record-synthetic-001",
   keyId: "test-key-v1"
 };
@@ -97,6 +99,43 @@ describe("IPR private identity envelope", () => {
       .toMatch(/^[a-f0-9]{64}$/);
   });
 
+
+  it("emits only the V1.1 envelope profile", () => {
+    expect(seal().version)
+      .toBe("HBCE-IPR-PRIVATE-ENVELOPE-1.1");
+  });
+
+  it("rejects a downgraded envelope profile", () => {
+    const envelope = seal();
+
+    const downgraded = {
+      ...envelope,
+      version: "HBCE-IPR-PRIVATE-ENVELOPE-1.0"
+    } as unknown as typeof envelope;
+
+    expect(() =>
+      openIdentityDeclaration(
+        downgraded, binding, key, today
+      )
+    ).toThrow("PRIVATE_ENVELOPE_REJECTED");
+  });
+
+  it.each([
+    { sessionId: "" },
+    { sessionId: "session\\n001" },
+    { requestId: "" },
+    { requestId: "request\\n001" }
+  ])("rejects malformed binding %j", (patch) => {
+    expect(() =>
+      sealIdentityDeclaration(
+        raw,
+        { ...binding, ...patch },
+        key,
+        today
+      )
+    ).toThrow("INVALID_PRIVATE_BINDING");
+  });
+
   it("rejects a different key", () => {
     expect(() =>
       openIdentityDeclaration(
@@ -108,6 +147,8 @@ describe("IPR private identity envelope", () => {
   it.each([
     { subjectId: "foreign-subject" },
     { onboardingId: "foreign-onboarding" },
+    { sessionId: "foreign-session" },
+    { requestId: "foreign-request" },
     { recordId: "foreign-record" },
     { keyId: "foreign-key" }
   ])("rejects foreign binding %j", (patch) => {

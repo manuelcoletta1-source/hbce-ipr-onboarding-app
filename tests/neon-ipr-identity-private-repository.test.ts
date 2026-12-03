@@ -56,6 +56,8 @@ function buildInput(): PrivateIdentityCustodyInput {
       {
         subjectId: authority.subjectId,
         onboardingId: authority.onboardingId,
+        sessionId: authority.sessionId,
+        requestId,
         recordId,
         keyId
       },
