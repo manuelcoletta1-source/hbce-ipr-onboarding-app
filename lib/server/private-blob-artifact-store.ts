@@ -196,11 +196,21 @@ export class PrivateBlobArtifactStore {
       const uuidPattern =
         /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
+      const reservationPrefixes = {
+        PHOTO_EVIDENCE: "hbce-private/photo-evidence/",
+        FISCAL_DOCUMENT: "hbce-private/fiscal-document/",
+        IDENTITY_DOCUMENT: "hbce-private/identity-document/"
+      } as const;
+
       const prefix =
-        "hbce-private/photo-evidence/";
+        input.artifactKind === "PHOTO_EVIDENCE" ||
+        input.artifactKind === "FISCAL_DOCUMENT" ||
+        input.artifactKind === "IDENTITY_DOCUMENT"
+          ? reservationPrefixes[input.artifactKind]
+          : null;
 
       if (
-        input.artifactKind !== "PHOTO_EVIDENCE" ||
+        prefix === null ||
         !reservation.artifactId.startsWith("artifact_") ||
         !uuidPattern.test(
           reservation.artifactId.slice("artifact_".length)
@@ -212,7 +222,9 @@ export class PrivateBlobArtifactStore {
       ) {
         throw new PrivateBlobArtifactStoreError(
           "INVALID_INPUT",
-          "Invalid PHOTO3 upload reservation."
+          input.artifactKind === "PHOTO_EVIDENCE"
+            ? "Invalid PHOTO3 upload reservation."
+            : "Invalid document upload reservation."
         );
       }
     }
