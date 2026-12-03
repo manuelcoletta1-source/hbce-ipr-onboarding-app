@@ -6,7 +6,8 @@ import {
 } from "vitest";
 
 import {
-  randomBytes
+  randomBytes,
+  createHash
 } from "node:crypto";
 
 vi.mock("server-only", () => ({}));
@@ -23,6 +24,8 @@ import {
 import type {
   OnboardingSessionDatabaseExecutor
 } from "../lib/server/neon-onboarding-session-repository";
+
+const syntheticKey = randomBytes(32);
 
 const fixture = {
   first_name: "Mario",
@@ -61,7 +64,7 @@ function buildInput(): PrivateIdentityCustodyInput {
         recordId,
         keyId
       },
-      randomBytes(32),
+      syntheticKey,
       "2026-12-02"
     )
   };
@@ -96,11 +99,21 @@ function harness() {
     transaction
   } satisfies OnboardingSessionDatabaseExecutor;
 
+  const resolveForCustody = vi.fn(
+    async (): Promise<Buffer | null> =>
+      Buffer.from(syntheticKey)
+  );
+
   return {
     query,
     transaction,
+    resolveForCustody,
     repository:
-      new NeonIprIdentityPrivateRepository(executor)
+      new NeonIprIdentityPrivateRepository(
+        executor,
+        { resolveForCustody },
+        () => new Date("2026-12-02T12:00:00Z")
+      )
   };
 }
 
@@ -120,6 +133,249 @@ function expected(
 }
 
 describe("IPR private custody repository", () => {
+
+  it("denies unavailable custody keys", async () => {
+    const h = harness();
+    h.resolveForCustody.mockResolvedValue(null);
+
+    expect(await h.repository.store(buildInput()))
+      .toEqual(expected("DENIED_OR_CONFLICT"));
+
+    expect(h.transaction).not.toHaveBeenCalled();
+  });
+
+  it("denies key provider failure", async () => {
+    const h = harness();
+
+    h.resolveForCustody.mockRejectedValue(
+      new Error("SYNTHETIC_KEY_UNAVAILABLE")
+    );
+
+    expect(await h.repository.store(buildInput()))
+      .toEqual(expected("DENIED_OR_CONFLICT"));
+
+    expect(h.transaction).not.toHaveBeenCalled();
+  });
+
+  it.each([0, 16, 31, 33, 64])(
+    "denies invalid key length %s",
+    async (length) => {
+      const h = harness();
+
+      h.resolveForCustody.mockResolvedValue(
+        Buffer.alloc(length)
+      );
+
+      expect(await h.repository.store(buildInput()))
+        .toEqual(expected("DENIED_OR_CONFLICT"));
+
+      expect(h.transaction).not.toHaveBeenCalled();
+    }
+  );
+
+  it("denies a different cryptographic key", async () => {
+    const h = harness();
+
+    h.resolveForCustody.mockResolvedValue(
+      randomBytes(32)
+    );
+
+    expect(await h.repository.store(buildInput()))
+      .toEqual(expected("DENIED_OR_CONFLICT"));
+
+    expect(h.transaction).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    "subjectId",
+    "onboardingId",
+    "sessionId"
+  ] as const)(
+    "denies foreign authority binding %s",
+    async (field) => {
+      const input = buildInput();
+      const h = harness();
+
+      expect(await h.repository.store({
+        ...input,
+        authority: {
+          ...input.authority,
+          [field]: "foreign-authority"
+        }
+      })).toEqual(expected("DENIED_OR_CONFLICT"));
+
+      expect(h.transaction).not.toHaveBeenCalled();
+    }
+  );
+
+  it.each([
+    "recordId",
+    "requestId",
+    "keyId"
+  ] as const)(
+    "denies foreign custody binding %s",
+    async (field) => {
+      const input = buildInput();
+      const h = harness();
+
+      expect(await h.repository.store({
+        ...input,
+        [field]: "foreign-binding"
+      })).toEqual(expected("DENIED_OR_CONFLICT"));
+
+      expect(h.transaction).not.toHaveBeenCalled();
+    }
+  );
+
+  it.each(["nonce", "tag"] as const)(
+    "denies authentic-length tampering of %s",
+    async (field) => {
+      const input = buildInput();
+      const h = harness();
+
+      const bytes = Buffer.from(
+        input.envelope[field], "base64url"
+      );
+
+      bytes[0] = bytes[0]! ^ 1;
+
+      expect(await h.repository.store({
+        ...input,
+        envelope: {
+          ...input.envelope,
+          [field]: bytes.toString("base64url")
+        }
+      })).toEqual(expected("DENIED_OR_CONFLICT"));
+
+      expect(h.transaction).not.toHaveBeenCalled();
+    }
+  );
+
+  it("denies ciphertext tampering with recomputed hash",
+    async () => {
+      const input = buildInput();
+      const h = harness();
+
+      const bytes = Buffer.from(
+        input.envelope.ciphertext, "base64url"
+      );
+
+      bytes[0] = bytes[0]! ^ 1;
+
+      expect(await h.repository.store({
+        ...input,
+        envelope: {
+          ...input.envelope,
+          ciphertext: bytes.toString("base64url"),
+          ciphertextSha256: createHash("sha256")
+            .update(bytes)
+            .digest("hex")
+        }
+      })).toEqual(expected("DENIED_OR_CONFLICT"));
+
+      expect(h.transaction).not.toHaveBeenCalled();
+    }
+  );
+
+  it("clears caller-owned key material after authentication",
+    async () => {
+      const input = buildInput();
+      const h = harness();
+      const ownedKey = Buffer.from(syntheticKey);
+
+      h.resolveForCustody.mockResolvedValue(ownedKey);
+
+      h.transaction.mockResolvedValue([
+        [{
+          onboarding_id: input.authority.onboardingId,
+          subject_id: input.authority.subjectId
+        }],
+        [{ session_id: input.authority.sessionId }],
+        [buildRow(input)]
+      ]);
+
+      expect(await h.repository.store(input))
+        .toEqual(expected("STORED"));
+
+      expect(ownedKey.equals(Buffer.alloc(32)))
+        .toBe(true);
+    }
+  );
+
+  it("clears caller-owned key material after rejection",
+    async () => {
+      const h = harness();
+      const ownedKey = randomBytes(32);
+
+      h.resolveForCustody.mockResolvedValue(ownedKey);
+
+      expect(await h.repository.store(buildInput()))
+        .toEqual(expected("DENIED_OR_CONFLICT"));
+
+      expect(ownedKey.equals(Buffer.alloc(32)))
+        .toBe(true);
+
+      expect(h.transaction).not.toHaveBeenCalled();
+    }
+  );
+
+  it("preserves authenticated input across async key resolution",
+    async () => {
+      const original = buildInput();
+
+      const mutable = {
+        ...original,
+        authority: { ...original.authority },
+        envelope: { ...original.envelope }
+      };
+
+      const h = harness();
+
+      let releaseKey!: (key: Buffer) => void;
+
+      h.resolveForCustody.mockImplementationOnce(
+        () => new Promise<Buffer>((resolve) => {
+          releaseKey = resolve;
+        })
+      );
+
+      h.transaction.mockResolvedValue([
+        [{
+          onboarding_id: original.authority.onboardingId,
+          subject_id: original.authority.subjectId
+        }],
+        [{ session_id: original.authority.sessionId }],
+        [buildRow(original)]
+      ]);
+
+      const pending = h.repository.store(mutable);
+
+      mutable.recordId = "changed-record";
+      mutable.requestId = "changed-request";
+      mutable.authority.sessionId = "changed-session";
+      mutable.envelope.tag = "changed-tag";
+
+      releaseKey(Buffer.from(syntheticKey));
+
+      expect(await pending)
+        .toEqual(expected("STORED"));
+
+      expect(h.transaction.mock.calls[0]?.[0][2]?.parameters)
+        .toEqual([
+          original.authority.sessionId,
+          original.authority.onboardingId,
+          original.authority.subjectId,
+          original.recordId,
+          original.requestId,
+          original.keyId,
+          original.envelope.nonce,
+          original.envelope.ciphertext,
+          original.envelope.tag,
+          original.envelope.ciphertextSha256
+        ]);
+    }
+  );
+
   it("stores only through a three-statement transaction",
     async () => {
       const input = buildInput();

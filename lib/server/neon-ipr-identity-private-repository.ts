@@ -14,8 +14,25 @@ import type {
 
 import {
   IDENTITY_ENVELOPE_VERSION,
+  openIdentityDeclaration,
   type IdentityPrivateEnvelope
 } from "@/lib/server/ipr-identity-private-envelope";
+
+// Candidate server-side key resolution contract.
+// Implementations must enforce key scope and lifecycle.
+// Returned key material must be a caller-owned copy.
+export interface PrivateIdentityCustodyKeyProvider {
+  resolveForCustody(
+    binding: Readonly<{
+      subjectId: string;
+      onboardingId: string;
+      sessionId: string;
+      requestId: string;
+      recordId: string;
+      keyId: string;
+    }>
+  ): Promise<Buffer | null>;
+}
 
 export type PrivateIdentityCustodyInput = {
   readonly authority: OnboardingSessionAuthority;
@@ -196,13 +213,39 @@ function result(
 export class NeonIprIdentityPrivateRepository {
   constructor(
     private readonly executor:
-      OnboardingSessionDatabaseExecutor
+      OnboardingSessionDatabaseExecutor,
+    private readonly keyProvider:
+      PrivateIdentityCustodyKeyProvider,
+    private readonly clock: () => Date =
+      () => new Date()
   ) {}
 
   async store(
-    input: PrivateIdentityCustodyInput
+    supplied: PrivateIdentityCustodyInput
   ): Promise<PrivateIdentityCustodyResult> {
+    let input: PrivateIdentityCustodyInput;
+
     try {
+      input = Object.freeze({
+        authority: Object.freeze({
+          sessionId: supplied.authority.sessionId,
+          onboardingId: supplied.authority.onboardingId,
+          subjectId: supplied.authority.subjectId,
+          issuedState: supplied.authority.issuedState
+        }),
+        recordId: supplied.recordId,
+        requestId: supplied.requestId,
+        keyId: supplied.keyId,
+        envelope: Object.freeze({
+          version: supplied.envelope.version,
+          algorithm: supplied.envelope.algorithm,
+          nonce: supplied.envelope.nonce,
+          ciphertext: supplied.envelope.ciphertext,
+          tag: supplied.envelope.tag,
+          ciphertextSha256:
+            supplied.envelope.ciphertextSha256
+        })
+      });
       const a = input.authority;
       const e = input.envelope;
 
@@ -238,6 +281,45 @@ export class NeonIprIdentityPrivateRepository {
       }
     } catch {
       return result("DENIED_OR_CONFLICT");
+    }
+
+    // Authenticate before any database transaction.
+    const cryptoBinding = Object.freeze({
+      subjectId: input.authority.subjectId,
+      onboardingId: input.authority.onboardingId,
+      sessionId: input.authority.sessionId,
+      requestId: input.requestId,
+      recordId: input.recordId,
+      keyId: input.keyId
+    });
+
+    let key: Buffer | null = null;
+
+    try {
+      key = await this.keyProvider.resolveForCustody(
+        cryptoBinding
+      );
+
+      if (!Buffer.isBuffer(key) || key.length !== 32) {
+        return result("DENIED_OR_CONFLICT");
+      }
+
+      const serverDate =
+        this.clock().toISOString().slice(0, 10);
+
+      openIdentityDeclaration(
+        input.envelope,
+        cryptoBinding,
+        key,
+        serverDate
+      );
+
+    } catch {
+      return result("DENIED_OR_CONFLICT");
+    } finally {
+      if (Buffer.isBuffer(key)) {
+        key.fill(0);
+      }
     }
 
     try {
