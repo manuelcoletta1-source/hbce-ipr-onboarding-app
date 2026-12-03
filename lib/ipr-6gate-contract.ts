@@ -11,12 +11,19 @@ export const IPR_6GATE_CONTRACT = Object.freeze({
   automatedFaceMatchRequired: false,
   independentIdentityVerificationRequired: true,
   humanAuthorizationRequired: true,
-  operationalCertificatePhase: 5
+  certificateCount: 6,
+  previousCertificateRequired: true,
+  serverSideIssuanceRequired: true,
+  issuerAuthenticationRequired: true,
+  operationalCertificatePhase: 5,
+  accessCertificatePhase: 6
 } as const);
 
 export const IPR_6GATE_DEFINITIONS = [
   {
     gate: 1,
+    requiredCertificate: null,
+    issuedCertificate: "CERT-01",
     code: "CONTACT_REGISTRATION",
     route: "/onboarding/phase-1",
     requires: [
@@ -28,6 +35,8 @@ export const IPR_6GATE_DEFINITIONS = [
   },
   {
     gate: 2,
+    requiredCertificate: "CERT-01",
+    issuedCertificate: "CERT-02",
     code: "FISCAL_DOCUMENT",
     route: "/onboarding/phase-2",
     requires: [
@@ -37,6 +46,8 @@ export const IPR_6GATE_DEFINITIONS = [
   },
   {
     gate: 3,
+    requiredCertificate: "CERT-02",
+    issuedCertificate: "CERT-03",
     code: "OFFICIAL_ID_DOCUMENT",
     route: "/onboarding/phase-3",
     requires: [
@@ -46,6 +57,8 @@ export const IPR_6GATE_DEFINITIONS = [
   },
   {
     gate: 4,
+    requiredCertificate: "CERT-03",
+    issuedCertificate: "CERT-04",
     code: "PHOTO3_CUSTODY",
     route: "/onboarding/photo-video",
     requires: [
@@ -57,6 +70,8 @@ export const IPR_6GATE_DEFINITIONS = [
   },
   {
     gate: 5,
+    requiredCertificate: "CERT-04",
+    issuedCertificate: "CERT-05",
     code: "OPERATIONAL_CERTIFICATION",
     route: "/onboarding/phase-5",
     requires: [
@@ -72,6 +87,8 @@ export const IPR_6GATE_DEFINITIONS = [
   },
   {
     gate: 6,
+    requiredCertificate: "CERT-05",
+    issuedCertificate: "CERT-06",
     code: "JOKER_C2_ACCESS",
     route: "/access/joker-c2",
     requires: [
