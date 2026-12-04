@@ -556,11 +556,15 @@ export default function EmailOtpVerification({
           );
         }
 
+        const detail = getResponseMessage(
+          data,
+          "Verifica email non riuscita."
+        );
+
         setMessage(
-          getResponseMessage(
-            data,
-            "Email verification failed."
-          )
+          data.ok === false && data.reason
+            ? `${detail} [${data.reason}]`
+            : detail
         );
 
         return;

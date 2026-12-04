@@ -61,6 +61,14 @@ function jsonError(
   status: number,
   message: string
 ): NextResponse {
+  console.warn(
+    "[HBCE_EMAIL_OTP_VERIFICATION]",
+    JSON.stringify({
+      reason,
+      status
+    })
+  );
+
   return NextResponse.json(
     {
       ok: false,
