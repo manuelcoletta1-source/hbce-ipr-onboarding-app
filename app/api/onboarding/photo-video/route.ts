@@ -58,6 +58,14 @@ import {
   requirePreviousGateCertificate
 } from "@/lib/server/ipr-6gate-predecessor";
 
+import {
+  issueGate04Certificate
+} from "@/lib/server/ipr-gate04-issuance";
+
+import type {
+  SignedGateCertificate
+} from "@/lib/server/ipr-6gate-certificate-crypto";
+
 export const runtime = "nodejs";
 
 const sessionRuntime =
@@ -280,6 +288,8 @@ export async function POST(
   }
 
   let form: FormData;
+  let previousCertificate:
+    SignedGateCertificate | null = null;
 
   try {
     form = await readPhoto3Form(request);
@@ -299,7 +309,8 @@ export async function POST(
       }
 
       try {
-        await requirePreviousGateCertificate(
+        previousCertificate =
+          await requirePreviousGateCertificate(
           authority,
           4,
           JSON.parse(await previous.text())
@@ -366,10 +377,21 @@ export async function POST(
       );
     }
 
+    const certificate = previousCertificate
+      ? await issueGate04Certificate(
+          authority,
+          previousCertificate,
+          confirmed.acquisitionId
+        )
+      : null;
+
     return respond({
       ok: true,
       status: "success",
-      data: projectStatus(confirmed)
+      data: {
+        ...projectStatus(confirmed),
+        ...(certificate ? { certificate } : {})
+      }
     }, 201);
 
   } catch {

@@ -151,6 +151,12 @@ export default function Photo3Page() {
   const [previousCertificate, setPreviousCertificate] =
     useState<File | null>(null);
 
+  const [certificate04, setCertificate04] =
+    useState<Record<string, unknown> | null>(null);
+
+  const [certificateDownloaded, setCertificateDownloaded] =
+    useState(false);
+
   const [consent, setConsent] =
     useState(false);
 
@@ -398,6 +404,17 @@ export default function Photo3Page() {
         );
       }
 
+      const issued = body.data?.certificate;
+
+      if (
+        !issued ||
+        issued.payload?.gate !== 4 ||
+        typeof issued.payloadSha256 !== "string" ||
+        typeof issued.signature !== "string"
+      ) {
+        throw new Error("CERT04_UNCONFIRMED");
+      }
+
       const confirmed =
         await refreshStatus();
 
@@ -410,6 +427,7 @@ export default function Photo3Page() {
         );
       }
 
+      setCertificate04(issued);
       setFiles(EMPTY_FILES);
       setConsent(false);
 
@@ -613,10 +631,48 @@ export default function Photo3Page() {
               obbligatoria.
             </p>
 
-            <p>
-              Il Certificato 04 non è ancora
-              disponibile per questa procedura.
-            </p>
+            {certificate04 ? (
+              <button
+                type="button"
+                className="hbce-btn hbce-btn--primary"
+                onClick={() => {
+                  const url = URL.createObjectURL(
+                    new Blob(
+                      [JSON.stringify(certificate04, null, 2)],
+                      { type: "application/json" }
+                    )
+                  );
+
+                  const a = document.createElement("a");
+                  a.href = url;
+                  a.download = "HBCE-IPR-CERT-04.json";
+                  document.body.appendChild(a);
+                  a.click();
+                  a.remove();
+
+                  setTimeout(
+                    () => URL.revokeObjectURL(url),
+                    1000
+                  );
+
+                  setCertificateDownloaded(true);
+                }}
+              >
+                Scarica CERT-04
+              </button>
+            ) : (
+              <p>
+                Emissione CERT-04 non confermata.
+                Non ripetere l'acquisizione.
+              </p>
+            )}
+
+            {certificateDownloaded && (
+              <p>
+                Conserva CERT-04 per il Gate 05.
+                Emissione IPR ancora da raccordare.
+              </p>
+            )}
           </section>
         )}
 
