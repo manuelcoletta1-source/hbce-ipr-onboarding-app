@@ -148,6 +148,9 @@ export default function Photo3Page() {
   const [files, setFiles] =
     useState<PhotoFiles>(EMPTY_FILES);
 
+  const [previousCertificate, setPreviousCertificate] =
+    useState<File | null>(null);
+
   const [consent, setConsent] =
     useState(false);
 
@@ -307,6 +310,7 @@ export default function Photo3Page() {
 
   const canSubmit =
     canEdit &&
+    previousCertificate !== null &&
     consent &&
     POSES.every(
       pose => files[pose.key] !== null
@@ -343,6 +347,12 @@ export default function Photo3Page() {
         );
       }
 
+      if (!previousCertificate ||
+          previousCertificate.size > 32768) {
+        throw new Error("CERT03_REQUIRED");
+      }
+
+      form.set("certificate", previousCertificate);
       form.set("consent", "true");
 
       const response = await fetch(
@@ -426,7 +436,7 @@ export default function Photo3Page() {
 
         <section className="hbce-hero">
           <p className="hbce-kicker">
-            HBCE IPR · Fase 04
+            HBCE IPR · GATE 04 DI 06
           </p>
 
           <h1>
@@ -484,6 +494,27 @@ export default function Photo3Page() {
           "COMPLETE" && (
           <section className="hbce-card">
             <div className="hbce-stack">
+
+              <label className="hbce-field">
+                <span>Certificato 03 obbligatorio</span>
+                <input
+                  type="file"
+                  accept=".json,application/json"
+                  disabled={!canEdit}
+                  onChange={event => {
+                    const file =
+                      event.target.files?.[0] ?? null;
+
+                    if (file && file.size > 32768) {
+                      setPreviousCertificate(null);
+                      setError("Certificato troppo grande.");
+                      return;
+                    }
+
+                    setPreviousCertificate(file);
+                  }}
+                />
+              </label>
 
               {POSES.map(pose => (
                 <label

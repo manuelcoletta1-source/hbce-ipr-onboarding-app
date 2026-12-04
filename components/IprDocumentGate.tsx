@@ -204,10 +204,12 @@ export function IprDocumentGate({
           )}
 
           {downloaded && gate === 3 && (
-            <p>
-              Conserva CERT-03 per il Gate 04.
-              Collegamento PHOTO3 non ancora abilitato.
-            </p>
+            <Link
+              className="hbce-btn"
+              href="/onboarding/photo-video"
+            >
+              Continua al Gate 04
+            </Link>
           )}
 
           <p>

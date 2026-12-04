@@ -54,6 +54,10 @@ import {
   createPrivateBlobArtifactStore
 } from "@/lib/server/private-blob-artifact-store";
 
+import {
+  requirePreviousGateCertificate
+} from "@/lib/server/ipr-6gate-predecessor";
+
 export const runtime = "nodejs";
 
 const sessionRuntime =
@@ -279,6 +283,37 @@ export async function POST(
 
   try {
     form = await readPhoto3Form(request);
+
+    const previous = form.get("certificate");
+
+    if (
+      process.env.HBCE_GATE01_PREVIEW === "1"
+    ) {
+      if (
+        !(previous instanceof File) ||
+        previous.size < 1 ||
+        previous.size > 32768 ||
+        form.getAll("certificate").length !== 1
+      ) {
+        return failure(400, "CERT03_REQUIRED");
+      }
+
+      try {
+        await requirePreviousGateCertificate(
+          authority,
+          4,
+          JSON.parse(await previous.text())
+        );
+      } catch {
+        return failure(403, "CERT03_INVALID");
+      }
+
+      form.delete("certificate");
+
+    } else if (previous !== null) {
+      return failure(503, "V4_CHAIN_DISABLED");
+    }
+
     await parsePhoto3Form(form);
   } catch (error) {
     if (
