@@ -66,6 +66,13 @@ export default function OnboardingPage() {
           >
             Inizia Gate 01
           </Link>
+
+          <Link
+            className="hbce-btn hbce-btn--ghost"
+            href="/onboarding/recovery-request"
+          >
+            Riprendi registrazione
+          </Link>
         </div>
       </section>
 
