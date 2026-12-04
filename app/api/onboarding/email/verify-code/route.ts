@@ -475,7 +475,9 @@ export async function POST(
           factor:
             "EMAIL_VERIFIED",
 
-          verificationEvidenceSha256
+          verificationEvidenceSha256,
+          verifiedContact: normalizedEmail,
+          verifiedAt: verifiedAtIso
         }
       );
 

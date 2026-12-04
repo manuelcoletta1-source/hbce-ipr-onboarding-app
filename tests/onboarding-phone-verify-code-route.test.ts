@@ -1464,7 +1464,7 @@ describe(
     );
 
     it(
-      "records minimized PHONE_VERIFIED evidence and returns CONTACT_NOT_READY without cookie rotation",
+      "passes verified phone to private custody and returns CONTACT_NOT_READY without cookie rotation",
       async () => {
         const response =
           await POST(
@@ -1504,7 +1504,9 @@ describe(
               "PHONE_VERIFIED",
 
             verificationEvidenceSha256:
-              expectedEvidence()
+              expectedEvidence(),
+            verifiedContact: NORMALIZED_PHONE,
+            verifiedAt: "2026-09-05T14:45:00.000Z"
           }
         );
 
@@ -1535,10 +1537,14 @@ describe(
           );
 
         expect(
-          serializedFactor
-        ).not.toContain(
-          NORMALIZED_PHONE
-        );
+          factorArgument
+        ).toMatchObject({
+          verifiedContact: NORMALIZED_PHONE
+        });
+
+        expect(
+          JSON.stringify(await response.clone().json())
+        ).not.toContain(NORMALIZED_PHONE);
 
         expect(
           serializedFactor
@@ -2732,7 +2738,9 @@ describe(
             factor:
               "PHONE_VERIFIED",
             verificationEvidenceSha256:
-              expectedEvidence
+              expectedEvidence,
+            verifiedContact: NORMALIZED_PHONE,
+            verifiedAt: consumedAt
           }
         );
       }

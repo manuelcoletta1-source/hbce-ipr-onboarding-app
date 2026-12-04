@@ -1,5 +1,9 @@
 import "server-only";
 
+import {
+  sealVerifiedContact
+} from "./ipr-contact-crypto";
+
 import { neon } from "@neondatabase/serverless";
 
 import {
@@ -35,6 +39,13 @@ export type OnboardingSessionEventRecord = {
 };
 
 export type RecordContactVerificationEventInput = {
+  readonly verifiedContact?: {
+    readonly contact: string;
+    readonly subjectId: string;
+    readonly onboardingId: string;
+    readonly evidenceSha256: string;
+    readonly verifiedAt: string;
+  };
   readonly sessionId: string;
   readonly eventType:
     ContactVerificationEventType;
@@ -335,6 +346,32 @@ eligible AS (
         AND phone_event.event_type =
             'PHONE_VERIFIED'
     )
+    AND (
+      SELECT count(DISTINCT vc.channel)
+      FROM hbce_ipr_verified_contacts vc
+      JOIN hbce_onboarding_session_events ve
+        ON ve.event_id = vc.event_id
+       AND ve.session_id = vc.session_id
+      WHERE vc.session_id =
+            source_session.session_id
+        AND vc.onboarding_id =
+            source_session.onboarding_id
+        AND vc.subject_id =
+            source_session.subject_id
+        AND vc.verified_at <= $4::timestamptz
+        AND ve.occurred_at <= $4::timestamptz
+        AND (
+          (
+            vc.channel = 'EMAIL'
+            AND ve.event_type = 'EMAIL_VERIFIED'
+          )
+          OR
+          (
+            vc.channel = 'PHONE'
+            AND ve.event_type = 'PHONE_VERIFIED'
+          )
+        )
+    ) = 2
     AND NOT EXISTS (
       SELECT 1
       FROM hbce_onboarding_session_events
@@ -1463,13 +1500,44 @@ export class NeonOnboardingSessionEventCommands
       const eventId =
         generateOnboardingSessionEventId();
 
+      const contact = input.verifiedContact;
+
+      const contactRecordId =
+        `contact_${eventId}`;
+
+      const channel =
+        input.eventType === "EMAIL_VERIFIED"
+          ? "EMAIL"
+          : "PHONE";
+
+      const sealed = contact
+        ? sealVerifiedContact(contact.contact, {
+            contactRecordId,
+            subjectId: contact.subjectId,
+            onboardingId: contact.onboardingId,
+            sessionId: input.sessionId,
+            eventId,
+            channel,
+            verificationEvidenceSha256:
+              contact.evidenceSha256,
+            verifiedAt: contact.verifiedAt
+          })
+        : null;
+
       const eventPayloadSha256 =
         await createOnboardingSessionEventPayloadSha256({
           eventId,
           sessionId: input.sessionId,
           eventType: input.eventType,
           occurredAt: input.occurredAt,
-          payload: input.payload
+          payload: sealed
+            ? {
+                ...input.payload,
+                contactRecordId,
+                contactEnvelopeSha256:
+                  sealed.envelopeSha256
+              }
+            : input.payload
         });
 
       const results =
@@ -1490,7 +1558,77 @@ export class NeonOnboardingSessionEventCommands
                 input.occurredAt,
                 input.createdAt
               ]
-            }
+            },
+            ...(sealed && contact ? [{
+              query: `
+                INSERT INTO hbce_ipr_verified_contacts (
+                  contact_record_id,
+                  onboarding_id,
+                  subject_id,
+                  session_id,
+                  event_id,
+                  channel,
+                  key_id,
+                  crypto_profile,
+                  lookup_key_id,
+                  lookup_digest,
+                  encrypted_envelope,
+                  envelope_sha256,
+                  verification_evidence_sha256,
+                  verified_at
+                )
+                SELECT
+                  $1,$2,$3,$4,$5,$6,$7,
+                  $8,$9,$10,$11,$12,$13,$14
+                FROM hbce_onboarding_session_events
+                WHERE event_id = $5
+                  AND session_id = $4
+                RETURNING contact_record_id
+              `,
+              parameters: [
+                contactRecordId,
+                contact.onboardingId,
+                contact.subjectId,
+                input.sessionId,
+                eventId,
+                channel,
+                sealed.keyId,
+                sealed.cryptoProfile,
+                sealed.lookupKeyId,
+                sealed.lookupDigest,
+                sealed.encryptedEnvelope,
+                sealed.envelopeSha256,
+                contact.evidenceSha256,
+                contact.verifiedAt
+              ]
+            }, {
+              query: `
+                SELECT
+                  1 / CASE
+                    WHEN NOT EXISTS (
+                      SELECT 1
+                      FROM hbce_onboarding_session_events
+                      WHERE event_id = $1
+                        AND session_id = $2
+                    ) THEN 1
+                    WHEN EXISTS (
+                      SELECT 1
+                      FROM hbce_ipr_verified_contacts
+                      WHERE contact_record_id = $3
+                        AND event_id = $1
+                        AND session_id = $2
+                        AND envelope_sha256 = $4
+                    ) THEN 1
+                    ELSE 0
+                  END AS atomic_binding_confirmed
+              `,
+              parameters: [
+                eventId,
+                input.sessionId,
+                contactRecordId,
+                sealed.envelopeSha256
+              ]
+            }] : [])
           ],
           {
             isolationLevel: "ReadCommitted",
@@ -1514,6 +1652,17 @@ export class NeonOnboardingSessionEventCommands
         throw new OnboardingSessionEventCommandError(
           "EVENT_COMMAND_DENIED",
           "Verification evidence event was denied by session state, expiry, duplication or terminal-state policy."
+        );
+      }
+
+      if (
+        sealed &&
+        results[2]?.[0]?.contact_record_id !==
+          contactRecordId
+      ) {
+        throw new OnboardingSessionEventCommandError(
+          "EVENT_COMMAND_DENIED",
+          "Verified contact persistence unconfirmed."
         );
       }
 

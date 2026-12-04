@@ -32,6 +32,8 @@ export type ContactVerificationFactor =
   ContactVerificationEventType;
 
 export type ContactVerificationFactorEvidence = {
+  readonly verifiedContact?: string;
+  readonly verifiedAt?: string;
   readonly factor:
     ContactVerificationFactor;
 
@@ -513,6 +515,16 @@ export class OnboardingContactVerificationService {
       evidence
     );
 
+    if (
+      (evidence.verifiedContact === undefined) !==
+      (evidence.verifiedAt === undefined)
+    ) {
+      fail(
+        "FACTOR_DENIED",
+        "Verified contact binding is incomplete."
+      );
+    }
+
     const occurredAt =
       readServerTime(
         this.dependencies.clock
@@ -535,7 +547,19 @@ export class OnboardingContactVerificationService {
           payload:
             buildFactorPayload(
               evidence
-            )
+            ),
+
+          ...(evidence.verifiedContact &&
+              evidence.verifiedAt ? {
+            verifiedContact: {
+              contact: evidence.verifiedContact,
+              subjectId: authority.subjectId,
+              onboardingId: authority.onboardingId,
+              evidenceSha256:
+                evidence.verificationEvidenceSha256,
+              verifiedAt: evidence.verifiedAt
+            }
+          } : {})
         });
 
       return {
@@ -566,6 +590,16 @@ export class OnboardingContactVerificationService {
             evidence.factor
           )
         ) {
+          if (
+            evidence.verifiedContact !== undefined ||
+            evidence.verifiedAt !== undefined
+          ) {
+            fail(
+              "FACTOR_DENIED",
+              "Duplicate verified contact requires controlled reconciliation."
+            );
+          }
+
           return {
             status:
               "FACTOR_ALREADY_RECORDED"

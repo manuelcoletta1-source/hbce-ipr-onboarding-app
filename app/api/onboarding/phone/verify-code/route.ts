@@ -1076,7 +1076,9 @@ export async function POST(
           factor:
             "PHONE_VERIFIED",
 
-          verificationEvidenceSha256
+          verificationEvidenceSha256,
+          verifiedContact: normalizedPhone,
+          verifiedAt: verifiedAtIso
         }
       );
 

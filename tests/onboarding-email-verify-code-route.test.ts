@@ -808,7 +808,7 @@ describe(
     );
 
     it(
-      "records only minimized EMAIL_VERIFIED evidence and finalizes contact",
+      "passes verified email to private custody and finalizes contact",
       async () => {
         const response =
           await POST(
@@ -848,7 +848,9 @@ describe(
               "EMAIL_VERIFIED",
 
             verificationEvidenceSha256:
-              expectedEvidence()
+              expectedEvidence(),
+            verifiedContact: NORMALIZED_EMAIL,
+            verifiedAt: "2026-09-05T14:05:00.000Z"
           }
         );
 
@@ -874,12 +876,14 @@ describe(
             .calls[0]?.[1];
 
         expect(
-          JSON.stringify(
-            factorArgument
-          )
-        ).not.toContain(
-          NORMALIZED_EMAIL
-        );
+          factorArgument
+        ).toMatchObject({
+          verifiedContact: NORMALIZED_EMAIL
+        });
+
+        expect(
+          JSON.stringify(await response.clone().json())
+        ).not.toContain(NORMALIZED_EMAIL);
 
         expect(
           JSON.stringify(
