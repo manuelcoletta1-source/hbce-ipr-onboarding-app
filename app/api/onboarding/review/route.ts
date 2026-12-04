@@ -122,6 +122,24 @@ export async function GET() {
 }
 
 export async function POST(request: NextRequest) {
+  if (process.env.HBCE_GATE01_PREVIEW === "1") {
+    return NextResponse.json({
+      ok: false,
+      status: "error",
+      data: {
+        joker_c2_access_status: "denied"
+      },
+      error: {
+        code: "LEGACY_DEMO_ISSUANCE_DISABLED"
+      }
+    }, {
+      status: 403,
+      headers: {
+        "Cache-Control": "no-store"
+      }
+    });
+  }
+
   try {
     const body = (await request.json()) as {
       onboarding_id?: unknown;

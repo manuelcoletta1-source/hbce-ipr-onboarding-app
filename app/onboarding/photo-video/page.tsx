@@ -668,10 +668,12 @@ export default function Photo3Page() {
             )}
 
             {certificateDownloaded && (
-              <p>
-                Conserva CERT-04 per il Gate 05.
-                Emissione IPR ancora da raccordare.
-              </p>
+              <a
+                className="hbce-btn hbce-btn--primary"
+                href="/onboarding/phase-5"
+              >
+                Continua al Gate 05
+              </a>
             )}
           </section>
         )}
