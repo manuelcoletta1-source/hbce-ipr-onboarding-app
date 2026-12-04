@@ -121,7 +121,9 @@ export async function issueGate05Certificate(
     throw new Error("HUMAN_AUTHORITY_INVALID");
   }
 
-  const iprId = `IPR-HBCE-${randomUUID()}`;
+  const iprId = `IPR-${randomUUID()
+    .replace(/-/g, "")
+    .toUpperCase()}`;
   const cardId = `CARD-HBCE-${randomUUID()}`;
   const cardSerial = `HBCE-${randomUUID()}`;
   const issuedAt = new Date().toISOString();
