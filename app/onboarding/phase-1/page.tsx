@@ -313,11 +313,20 @@ export default function IprContactRegistrationPage() {
                 </button>
 
                 {downloaded && (
+                  <a
+                    className="hbce-btn hbce-btn--primary"
+                    href="/onboarding/fiscal"
+                  >
+                    Continua al Gate 02
+                  </a>
+                )}
+
+                {downloaded && (
                   <p>
                     Download richiesto. Conserva il file:
                     sarà necessario per il Gate 02.
-                    Il nuovo ingresso documentale
-                    non è ancora abilitato.
+                    Continua al Gate 02 per acquisire
+                    la tessera sanitaria.
                   </p>
                 )}
               </>
