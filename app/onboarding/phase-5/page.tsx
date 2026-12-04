@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import policy from "@/lib/ipr-gate05-policy.json";
 
 export default function Gate05Page() {
   const [file, setFile] =
@@ -40,7 +41,9 @@ export default function Gate05Page() {
           },
           body: JSON.stringify({
             certificate,
-            policyAccepted: accepted
+            policyAccepted: accepted,
+            policyVersion: policy.version,
+            policySha256: policy.sourceManifestSha256
           })
         }
       );
@@ -50,10 +53,12 @@ export default function Gate05Page() {
       if (
         response.status === 202 &&
         result.certificate04_verified === true &&
+        result.policy_acceptance_persisted === true &&
         result.status === "HUMAN_REVIEW_REQUIRED"
       ) {
         setStatus(
-          "CERT-04 verificato. " +
+          "Richiesta registrata: " +
+          result.request_id + ". CERT-04 verificato. " +
           "Necessaria autorizzazione umana " +
           "prima dell'emissione della Carta IPR."
         );
@@ -120,6 +125,10 @@ export default function Gate05Page() {
             Policy di sicurezza
           </a>
         </div>
+
+        <p className="hbce-mono">
+          Policy: {policy.version}
+        </p>
 
         <label className="hbce-check">
           <input

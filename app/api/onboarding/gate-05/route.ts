@@ -25,6 +25,15 @@ import {
   requirePreviousGateCertificate
 } from "@/lib/server/ipr-6gate-predecessor";
 
+import { randomUUID } from "node:crypto";
+
+import policy from "@/lib/ipr-gate05-policy.json";
+
+import {
+  ATOMIC_LOCK_ONBOARDING_SQL,
+  ATOMIC_LOCK_SESSION_SQL
+} from "@/lib/server/ipr-private-custody-atomic-sql";
+
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
@@ -125,8 +134,10 @@ export async function POST(request: NextRequest) {
       !input ||
       typeof input !== "object" ||
       Array.isArray(input) ||
-      Object.keys(input).length !== 2 ||
-      input.policyAccepted !== true
+      Object.keys(input).length !== 4 ||
+      input.policyAccepted !== true ||
+      input.policyVersion !== policy.version ||
+      input.policySha256 !== policy.sourceManifestSha256
     ) {
       return reply("POLICY_ACCEPTANCE_REQUIRED", 400);
     }
@@ -161,12 +172,92 @@ export async function POST(request: NextRequest) {
       return reply("ONBOARDING_NOT_AUTHORIZED", 403);
     }
 
+    const ids = [
+      authority.sessionId,
+      authority.onboardingId,
+      authority.subjectId
+    ];
+
+    const result = await issuer.sql.transaction(
+      txn => [
+        txn.query(
+          ATOMIC_LOCK_ONBOARDING_SQL,
+          [authority.onboardingId, authority.subjectId]
+        ),
+
+        txn.query(
+          ATOMIC_LOCK_SESSION_SQL,
+          ids
+        ),
+
+        txn.query(`
+          INSERT INTO hbce_ipr_v4_gate05_requests (
+            request_id,
+            session_id,
+            onboarding_id,
+            subject_id,
+            previous_payload_sha256,
+            policy_version,
+            policy_sha256,
+            policy_accepted
+          )
+          VALUES ($1,$2,$3,$4,$5,$6,$7,true)
+          ON CONFLICT (
+            onboarding_id,
+            subject_id,
+            previous_payload_sha256,
+            policy_sha256
+          ) DO NOTHING
+        `, [
+          "gate05_" + randomUUID(),
+          ...ids,
+          previous.payloadSha256,
+          policy.version,
+          policy.sourceManifestSha256
+        ]),
+
+        txn.query(`
+          SELECT request_id, requested_at
+          FROM hbce_ipr_v4_gate05_requests
+          WHERE onboarding_id = $1
+            AND subject_id = $2
+            AND previous_payload_sha256 = $3
+            AND policy_sha256 = $4
+            AND policy_version = $5
+        `, [
+          authority.onboardingId,
+          authority.subjectId,
+          previous.payloadSha256,
+          policy.sourceManifestSha256,
+          policy.version
+        ])
+      ],
+      {
+        isolationLevel: "ReadCommitted",
+        readOnly: false
+      }
+    );
+
+    const registered = result[3]?.[0];
+
+    if (
+      result[0]?.length !== 1 ||
+      result[1]?.length !== 1 ||
+      result[3]?.length !== 1 ||
+      !registered
+    ) {
+      return reply("REQUEST_UNCONFIRMED", 503);
+    }
+
     return reply("HUMAN_REVIEW_REQUIRED", 202, {
+      request_id: registered.request_id,
       certificate04_verified: true,
       previous_payload_sha256:
         previous.payloadSha256,
+      policy_version: policy.version,
+      policy_sha256: policy.sourceManifestSha256,
       policy_acceptance_received: true,
-      policy_acceptance_persisted: false,
+      policy_acceptance_persisted: true,
       identity_verified: false,
       ipr_card_issued: false,
       certificate05_issued: false

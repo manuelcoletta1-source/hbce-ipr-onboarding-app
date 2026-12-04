@@ -1,0 +1,18 @@
+{
+  "version": "HBCE-IPR-POLICY-v4-20261204",
+  "sources": [
+    {
+      "path": "app/legal/page.tsx",
+      "sha256": "1f45f46a1c6568f8cdd75fec8c45c47b2f30a0cd8a954cf2985700d1e69e83ca"
+    },
+    {
+      "path": "app/privacy/page.tsx",
+      "sha256": "e8edc48d779a195c2ac74c8861de96005d1184719bf4f547859c511cd42055f4"
+    },
+    {
+      "path": "app/security/page.tsx",
+      "sha256": "9ed2ff2e6b59b98e82de05fb46c1ccd203ed8a50c9e4bf11ffeaa0a2d1e1d139"
+    }
+  ],
+  "sourceManifestSha256": "a7f06e9fee33814a244425faff8670cb6f1b15ee8c69e1f456271fc5b7a2b44d"
+}
