@@ -1,12 +1,20 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
 
 import EmailOtpVerification from "@/components/EmailOtpVerification";
 import PhoneOtpVerification from "@/components/PhoneOtpVerification";
 
 export default function IprContactRegistrationPage() {
+  const [firstName, setFirstName] = useState("");
+  const [lastName, setLastName] = useState("");
+
+  const [certificate, setCertificate] =
+    useState<Record<string, unknown> | null>(null);
+
+  const [issuing, setIssuing] = useState(false);
+  const [downloaded, setDownloaded] = useState(false);
+
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
 
@@ -67,6 +75,81 @@ export default function IprContactRegistrationPage() {
     }
   }
 
+  async function issueCertificate() {
+    if (
+      issuing ||
+      certificate ||
+      !contactVerified ||
+      !firstName.trim() ||
+      !lastName.trim()
+    ) return;
+
+    setIssuing(true);
+    setMessage("");
+
+    try {
+      const response = await fetch(
+        "/api/onboarding/gate-01",
+        {
+          method: "POST",
+          credentials: "same-origin",
+          headers: {
+            "Content-Type": "application/json"
+          },
+          body: JSON.stringify({
+            firstName,
+            lastName
+          })
+        }
+      );
+
+      const data = await response.json();
+
+      if (
+        response.status !== 201 ||
+        data.status !== "CERTIFICATE_ISSUED" ||
+        !data.certificate
+      ) {
+        setMessage(
+          "Emissione non confermata: " + data.status
+        );
+        return;
+      }
+
+      setCertificate(data.certificate);
+      setMessage("Certificato 01 emesso.");
+    } catch {
+      setMessage(
+        "Emissione non confermata dal server."
+      );
+    } finally {
+      setIssuing(false);
+    }
+  }
+
+  function downloadCertificate() {
+    if (!certificate) return;
+
+    const blob = new Blob(
+      [JSON.stringify(certificate, null, 2)],
+      { type: "application/json" }
+    );
+
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+
+    link.href = url;
+    link.download = "HBCE-IPR-CERT-01.json";
+
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+
+    setDownloaded(true);
+  }
+
   return (
     <main className="hbce-container">
       <section className="hbce-card">
@@ -77,8 +160,34 @@ export default function IprContactRegistrationPage() {
         <h1>Registrazione IPR</h1>
 
         <p>
-          Passaggio 1 di 4: verifica dei contatti.
+          Gate 01 di 06: registrazione e certificazione.
         </p>
+
+        <label className="hbce-field">
+          <span>Nome</span>
+          <input
+            autoComplete="given-name"
+            value={firstName}
+            maxLength={100}
+            disabled={issuing || !!certificate}
+            onChange={(event) =>
+              setFirstName(event.target.value)
+            }
+          />
+        </label>
+
+        <label className="hbce-field">
+          <span>Cognome</span>
+          <input
+            autoComplete="family-name"
+            value={lastName}
+            maxLength={100}
+            disabled={issuing || !!certificate}
+            onChange={(event) =>
+              setLastName(event.target.value)
+            }
+          />
+        </label>
 
         {!contactVerified && (
           <>
@@ -174,12 +283,45 @@ export default function IprContactRegistrationPage() {
               Accesso JOKER-C2 non ancora autorizzato.
             </p>
 
-            <Link
-              href="/onboarding/identification"
-              className="hbce-btn hbce-btn--primary"
-            >
-              Continua con l'identificazione
-            </Link>
+            {!certificate && (
+              <button
+                type="button"
+                className="hbce-btn hbce-btn--primary"
+                disabled={
+                  issuing ||
+                  !firstName.trim() ||
+                  !lastName.trim()
+                }
+                onClick={issueCertificate}
+              >
+                {issuing
+                  ? "Emissione in corso..."
+                  : "Emetti certificato 01"}
+              </button>
+            )}
+
+            {certificate && (
+              <>
+                <h3>CERT-01 emesso dal server</h3>
+
+                <button
+                  type="button"
+                  className="hbce-btn hbce-btn--primary"
+                  onClick={downloadCertificate}
+                >
+                  Scarica certificato 01
+                </button>
+
+                {downloaded && (
+                  <p>
+                    Download richiesto. Conserva il file:
+                    sarà necessario per il Gate 02.
+                    Il nuovo ingresso documentale
+                    non è ancora abilitato.
+                  </p>
+                )}
+              </>
+            )}
           </section>
         )}
       </section>
