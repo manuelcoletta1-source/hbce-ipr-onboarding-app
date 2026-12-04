@@ -1,3 +1,5 @@
+import { assertRecoveryContactAuthority } from "@/lib/server/ipr-recovery-contact-authority";
+
 import {
   NextResponse,
   type NextRequest
@@ -631,6 +633,30 @@ export async function POST(
     normalizePhoneForOtpV2(
       body.phone_number
     );
+
+  try {
+    await assertRecoveryContactAuthority(
+      authority,
+      "PHONE",
+      normalizedPhone
+    );
+  } catch {
+    return new NextResponse(
+      JSON.stringify({
+        ok: false,
+        reason: "RECOVERY_CONTACT_DENIED",
+        message: "Contact authority denied."
+      }),
+      {
+        status: 403,
+        headers: {
+          "Content-Type": "application/json",
+          "Cache-Control": "no-store"
+        }
+      }
+    );
+  }
+
 
   if (
     !isValidPhoneForOtpV2(

@@ -374,6 +374,58 @@ eligible AS (
     ) = 2
     AND NOT EXISTS (
       SELECT 1
+      FROM hbce_ipr_recovery_consumptions rc
+      JOIN hbce_ipr_recovery_authorizations ra
+        ON ra.authorization_id =
+           rc.authorization_id
+      WHERE rc.recovery_session_id =
+            source_session.session_id
+        AND (
+          ra.expires_at <= statement_timestamp()
+          OR ra.expires_at <= $4::timestamptz
+          OR ra.subject_id <>
+             source_session.subject_id
+          OR ra.onboarding_id <>
+             source_session.onboarding_id
+          OR NOT EXISTS (
+            SELECT 1
+            FROM hbce_ipr_verified_contacts vc
+            WHERE vc.session_id =
+                  source_session.session_id
+              AND vc.channel = 'EMAIL'
+              AND vc.lookup_key_id =
+                  ra.lookup_key_id
+              AND vc.lookup_digest =
+                  ra.expected_email_digest
+              AND vc.verified_at >= rc.consumed_at
+              AND vc.verified_at <= $4::timestamptz
+          )
+          OR NOT EXISTS (
+            SELECT 1
+            FROM hbce_ipr_verified_contacts vc
+            WHERE vc.session_id =
+                  source_session.session_id
+              AND vc.channel = 'PHONE'
+              AND vc.lookup_key_id =
+                  ra.lookup_key_id
+              AND vc.lookup_digest =
+                  ra.expected_phone_digest
+              AND vc.verified_at >= rc.consumed_at
+              AND vc.verified_at <= $4::timestamptz
+          )
+        )
+    )
+    AND EXISTS (
+      SELECT 1
+      FROM hbce_onboardings o
+      WHERE o.onboarding_id =
+            source_session.onboarding_id
+        AND o.subject_id =
+            source_session.subject_id
+        AND o.revocation_state = 'clear'
+    )
+    AND NOT EXISTS (
+      SELECT 1
       FROM hbce_onboarding_session_events
         AS contact_event
       WHERE contact_event.session_id =
@@ -738,6 +790,11 @@ WITH source_session AS (
   FROM hbce_onboarding_sessions
   WHERE session_id = $1
     AND issued_state = 'STARTED'
+    AND NOT EXISTS (
+      SELECT 1
+      FROM hbce_ipr_recovery_consumptions rc
+      WHERE rc.recovery_session_id = $1
+    )
 ),
 latest_event AS (
   SELECT
