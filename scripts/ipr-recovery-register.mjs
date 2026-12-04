@@ -273,6 +273,30 @@ const result = await sql.transaction(tx => [
         AND c.onboarding_id = $2::text
         AND c.subject_id = $3::text
         AND c.gate_number = 1
+        AND NOT EXISTS (
+          SELECT 1
+          FROM hbce_ipr_v4_certificates later
+          WHERE later.onboarding_id =
+                c.onboarding_id
+            AND later.subject_id =
+                c.subject_id
+            AND later.gate_number > 1
+        )
+        AND NOT EXISTS (
+          SELECT 1
+          FROM hbce_ipr_recovery_authorizations a
+          JOIN hbce_ipr_recovery_consumptions r
+            ON r.authorization_id =
+               a.authorization_id
+          JOIN hbce_onboarding_sessions finalized
+            ON finalized.rotated_from_session_id =
+               r.recovery_session_id
+          WHERE a.onboarding_id =
+                c.onboarding_id
+            AND a.subject_id = c.subject_id
+            AND finalized.issued_state =
+                'CONTACT_VERIFIED'
+        )
         AND s.issued_state = 'CONTACT_VERIFIED'
         AND o.revocation_state = 'clear'
         AND NOT EXISTS (
@@ -280,7 +304,6 @@ const result = await sql.transaction(tx => [
           FROM hbce_onboarding_session_events e
           WHERE e.session_id = s.session_id
             AND e.event_type IN (
-              'SESSION_ROTATED',
               'SESSION_REVOKED',
               'SESSION_EXPIRED'
             )

@@ -266,6 +266,276 @@ RETURNING
   created_at
 `
 
+const LEGACY_ROTATE_CONTACT_VERIFIED_SQL = `
+WITH source_session AS (
+  SELECT
+    session_id,
+    onboarding_id,
+    subject_id,
+    issued_state,
+    issued_at,
+    absolute_expires_at
+  FROM hbce_onboarding_sessions
+  WHERE session_id = $1
+    AND issued_state = 'STARTED'
+),
+latest_event AS (
+  SELECT
+    event_seq,
+    event_hash
+  FROM hbce_onboarding_session_events
+  WHERE session_id = $1
+  ORDER BY event_seq DESC
+  LIMIT 1
+),
+eligible AS (
+  SELECT
+    source_session.session_id,
+    source_session.onboarding_id,
+    source_session.subject_id,
+    latest_event.event_seq,
+    latest_event.event_hash
+      AS previous_event_hash
+  FROM source_session
+  CROSS JOIN latest_event
+  WHERE
+    source_session.absolute_expires_at >
+      $4::timestamptz
+    AND (
+      COALESCE(
+        (
+          SELECT max(activity.occurred_at)
+          FROM hbce_onboarding_session_events
+            AS activity
+          WHERE activity.session_id =
+                source_session.session_id
+            AND activity.event_type =
+                'SESSION_ACTIVITY'
+        ),
+        source_session.issued_at
+      )
+      + interval '1800 seconds'
+    ) > $4::timestamptz
+    AND NOT EXISTS (
+      SELECT 1
+      FROM hbce_onboarding_session_events
+        AS terminal
+      WHERE terminal.session_id =
+            source_session.session_id
+        AND terminal.event_type IN (
+          'SESSION_ROTATED',
+          'SESSION_REVOKED',
+          'SESSION_EXPIRED'
+        )
+    )
+    AND EXISTS (
+      SELECT 1
+      FROM hbce_onboarding_session_events
+        AS email_event
+      WHERE email_event.session_id =
+            source_session.session_id
+        AND email_event.event_type =
+            'EMAIL_VERIFIED'
+    )
+    AND EXISTS (
+      SELECT 1
+      FROM hbce_onboarding_session_events
+        AS phone_event
+      WHERE phone_event.session_id =
+            source_session.session_id
+        AND phone_event.event_type =
+            'PHONE_VERIFIED'
+    )
+    AND NOT EXISTS (
+      SELECT 1
+      FROM hbce_onboarding_session_events
+        AS contact_event
+      WHERE contact_event.session_id =
+            source_session.session_id
+        AND contact_event.event_type =
+            'CONTACT_VERIFIED'
+    )
+),
+contact_derived AS (
+  SELECT
+    session_id,
+    onboarding_id,
+    subject_id,
+    event_seq + 1 AS next_event_seq,
+    previous_event_hash,
+    encode(
+      sha256(
+        convert_to(
+          'HBCE_SESSION_EVENT_HASH_V1'
+          || E'\n'
+          || (event_seq + 1)::text
+          || E'\n'
+          || previous_event_hash
+          || E'\n'
+          || $8,
+          'UTF8'
+        )
+      ),
+      'hex'
+    ) AS event_hash
+  FROM eligible
+),
+inserted_contact_verified AS (
+  INSERT INTO hbce_onboarding_session_events (
+    event_id,
+    session_id,
+    event_seq,
+    event_type,
+    previous_event_hash,
+    event_hash,
+    event_payload_sha256,
+    occurred_at,
+    created_at
+  )
+  SELECT
+    $7,
+    session_id,
+    next_event_seq,
+    'CONTACT_VERIFIED',
+    previous_event_hash,
+    event_hash,
+    $8,
+    $4::timestamptz,
+    $6::timestamptz
+  FROM contact_derived
+  RETURNING
+    session_id,
+    event_seq,
+    event_hash
+),
+rotated_derived AS (
+  SELECT
+    contact.session_id,
+    contact.event_seq + 1
+      AS next_event_seq,
+    contact.event_hash
+      AS previous_event_hash,
+    encode(
+      sha256(
+        convert_to(
+          'HBCE_SESSION_EVENT_HASH_V1'
+          || E'\n'
+          || (contact.event_seq + 1)::text
+          || E'\n'
+          || contact.event_hash
+          || E'\n'
+          || $10,
+          'UTF8'
+        )
+      ),
+      'hex'
+    ) AS event_hash
+  FROM inserted_contact_verified
+    AS contact
+),
+inserted_rotated AS (
+  INSERT INTO hbce_onboarding_session_events (
+    event_id,
+    session_id,
+    event_seq,
+    event_type,
+    previous_event_hash,
+    event_hash,
+    event_payload_sha256,
+    occurred_at,
+    created_at
+  )
+  SELECT
+    $9,
+    session_id,
+    next_event_seq,
+    'SESSION_ROTATED',
+    previous_event_hash,
+    event_hash,
+    $10,
+    $4::timestamptz,
+    $6::timestamptz
+  FROM rotated_derived
+  RETURNING session_id
+),
+inserted_new_session AS (
+  INSERT INTO hbce_onboarding_sessions (
+    session_id,
+    onboarding_id,
+    subject_id,
+    token_sha256,
+    issued_state,
+    issued_at,
+    absolute_expires_at,
+    rotated_from_session_id,
+    created_at
+  )
+  SELECT
+    $2,
+    eligible.onboarding_id,
+    eligible.subject_id,
+    $3,
+    'CONTACT_VERIFIED',
+    $4::timestamptz,
+    $5::timestamptz,
+    eligible.session_id,
+    $6::timestamptz
+  FROM eligible
+  JOIN inserted_rotated AS rotated
+    ON rotated.session_id =
+       eligible.session_id
+  RETURNING
+    session_id,
+    onboarding_id,
+    subject_id,
+    token_sha256,
+    issued_state,
+    issued_at,
+    absolute_expires_at,
+    rotated_from_session_id,
+    created_at
+),
+inserted_new_session_created AS (
+  INSERT INTO hbce_onboarding_session_events (
+    event_id,
+    session_id,
+    event_seq,
+    event_type,
+    previous_event_hash,
+    event_hash,
+    event_payload_sha256,
+    occurred_at,
+    created_at
+  )
+  SELECT
+    $11,
+    session_id,
+    0,
+    'SESSION_CREATED',
+    NULL,
+    $13,
+    $12,
+    $4::timestamptz,
+    $6::timestamptz
+  FROM inserted_new_session
+  RETURNING session_id
+)
+SELECT
+  session.session_id,
+  session.onboarding_id,
+  session.subject_id,
+  session.token_sha256,
+  session.issued_state,
+  session.issued_at,
+  session.absolute_expires_at,
+  session.rotated_from_session_id,
+  session.created_at
+FROM inserted_new_session AS session
+JOIN inserted_new_session_created AS created
+  ON created.session_id =
+     session.session_id
+`;
+
 const ROTATE_CONTACT_VERIFIED_SQL = `
 WITH source_session AS (
   SELECT
@@ -778,6 +1048,378 @@ function assertCommonEventInput(
   }
 }
 
+const LEGACY_ROTATE_STARTED_SQL = `
+WITH source_session AS (
+  SELECT
+    session_id,
+    onboarding_id,
+    subject_id,
+    issued_state,
+    issued_at,
+    absolute_expires_at
+  FROM hbce_onboarding_sessions
+  WHERE session_id = $1
+    AND issued_state = 'STARTED'
+),
+latest_event AS (
+  SELECT
+    event_seq,
+    event_hash
+  FROM hbce_onboarding_session_events
+  WHERE session_id = $1
+  ORDER BY event_seq DESC
+  LIMIT 1
+),
+eligible AS (
+  SELECT
+    source_session.session_id,
+    source_session.onboarding_id,
+    source_session.subject_id,
+    latest_event.event_seq,
+    latest_event.event_hash
+      AS previous_event_hash,
+
+    EXISTS (
+      SELECT 1
+      FROM hbce_onboarding_session_events
+        AS factor
+      WHERE factor.session_id =
+            source_session.session_id
+        AND factor.event_type =
+            'EMAIL_VERIFIED'
+    ) AS has_email_verified,
+
+    EXISTS (
+      SELECT 1
+      FROM hbce_onboarding_session_events
+        AS factor
+      WHERE factor.session_id =
+            source_session.session_id
+        AND factor.event_type =
+            'PHONE_VERIFIED'
+    ) AS has_phone_verified
+
+  FROM source_session
+  CROSS JOIN latest_event
+  WHERE
+    source_session.absolute_expires_at >
+      $4::timestamptz
+    AND (
+      COALESCE(
+        (
+          SELECT max(activity.occurred_at)
+          FROM hbce_onboarding_session_events
+            AS activity
+          WHERE activity.session_id =
+                source_session.session_id
+            AND activity.event_type =
+                'SESSION_ACTIVITY'
+        ),
+        source_session.issued_at
+      )
+      + interval '1800 seconds'
+    ) <= $4::timestamptz
+    AND NOT EXISTS (
+      SELECT 1
+      FROM hbce_onboarding_session_events
+        AS terminal
+      WHERE terminal.session_id =
+            source_session.session_id
+        AND terminal.event_type IN (
+          'SESSION_ROTATED',
+          'SESSION_REVOKED',
+          'SESSION_EXPIRED'
+        )
+    )
+),
+rotated_derived AS (
+  SELECT
+    eligible.session_id,
+    eligible.event_seq + 1
+      AS next_event_seq,
+    eligible.previous_event_hash,
+
+    encode(
+      sha256(
+        convert_to(
+          'HBCE_SESSION_EVENT_HASH_V1'
+          || E'\n'
+          || (
+            eligible.event_seq + 1
+          )::text
+          || E'\n'
+          || eligible.previous_event_hash
+          || E'\n'
+          || $8,
+          'UTF8'
+        )
+      ),
+      'hex'
+    ) AS event_hash
+
+  FROM eligible
+),
+inserted_rotated AS (
+  INSERT INTO hbce_onboarding_session_events (
+    event_id,
+    session_id,
+    event_seq,
+    event_type,
+    previous_event_hash,
+    event_hash,
+    event_payload_sha256,
+    occurred_at,
+    created_at
+  )
+  SELECT
+    $7,
+    session_id,
+    next_event_seq,
+    'SESSION_ROTATED',
+    previous_event_hash,
+    event_hash,
+    $8,
+    $4::timestamptz,
+    $6::timestamptz
+  FROM rotated_derived
+  RETURNING session_id
+),
+inserted_new_session AS (
+  INSERT INTO hbce_onboarding_sessions (
+    session_id,
+    onboarding_id,
+    subject_id,
+    token_sha256,
+    issued_state,
+    issued_at,
+    absolute_expires_at,
+    rotated_from_session_id,
+    created_at
+  )
+  SELECT
+    $2,
+    eligible.onboarding_id,
+    eligible.subject_id,
+    $3,
+    'STARTED',
+    $4::timestamptz,
+    $5::timestamptz,
+    eligible.session_id,
+    $6::timestamptz
+  FROM eligible
+  JOIN inserted_rotated AS rotated
+    ON rotated.session_id =
+       eligible.session_id
+  RETURNING
+    session_id,
+    onboarding_id,
+    subject_id,
+    token_sha256,
+    issued_state,
+    issued_at,
+    absolute_expires_at,
+    rotated_from_session_id,
+    created_at
+),
+inserted_new_session_created AS (
+  INSERT INTO hbce_onboarding_session_events (
+    event_id,
+    session_id,
+    event_seq,
+    event_type,
+    previous_event_hash,
+    event_hash,
+    event_payload_sha256,
+    occurred_at,
+    created_at
+  )
+  SELECT
+    $9,
+    session_id,
+    0,
+    'SESSION_CREATED',
+    NULL,
+    $11,
+    $10,
+    $4::timestamptz,
+    $6::timestamptz
+  FROM inserted_new_session
+  RETURNING
+    session_id,
+    event_hash
+),
+email_carry_derived AS (
+  SELECT
+    session.session_id,
+    1::bigint
+      AS event_seq,
+    created.event_hash
+      AS previous_event_hash,
+
+    encode(
+      sha256(
+        convert_to(
+          'HBCE_SESSION_EVENT_HASH_V1'
+          || E'\n'
+          || '1'
+          || E'\n'
+          || created.event_hash
+          || E'\n'
+          || $13,
+          'UTF8'
+        )
+      ),
+      'hex'
+    ) AS event_hash
+
+  FROM inserted_new_session
+    AS session
+
+  JOIN inserted_new_session_created
+    AS created
+    ON created.session_id =
+       session.session_id
+
+  JOIN eligible
+    ON eligible.session_id =
+       session.rotated_from_session_id
+
+  WHERE eligible.has_email_verified
+),
+inserted_email_carry AS (
+  INSERT INTO hbce_onboarding_session_events (
+    event_id,
+    session_id,
+    event_seq,
+    event_type,
+    previous_event_hash,
+    event_hash,
+    event_payload_sha256,
+    occurred_at,
+    created_at
+  )
+  SELECT
+    $12,
+    session_id,
+    event_seq,
+    'EMAIL_VERIFIED',
+    previous_event_hash,
+    event_hash,
+    $13,
+    $4::timestamptz,
+    $6::timestamptz
+  FROM email_carry_derived
+  RETURNING
+    session_id,
+    event_hash
+),
+phone_carry_derived AS (
+  SELECT
+    session.session_id,
+
+    CASE
+      WHEN eligible.has_email_verified
+        THEN 2::bigint
+      ELSE 1::bigint
+    END AS event_seq,
+
+    COALESCE(
+      email.event_hash,
+      created.event_hash
+    ) AS previous_event_hash,
+
+    encode(
+      sha256(
+        convert_to(
+          'HBCE_SESSION_EVENT_HASH_V1'
+          || E'\n'
+          || (
+            CASE
+              WHEN eligible.has_email_verified
+                THEN 2
+              ELSE 1
+            END
+          )::text
+          || E'\n'
+          || COALESCE(
+            email.event_hash,
+            created.event_hash
+          )
+          || E'\n'
+          || $15,
+          'UTF8'
+        )
+      ),
+      'hex'
+    ) AS event_hash
+
+  FROM inserted_new_session
+    AS session
+
+  JOIN inserted_new_session_created
+    AS created
+    ON created.session_id =
+       session.session_id
+
+  JOIN eligible
+    ON eligible.session_id =
+       session.rotated_from_session_id
+
+  LEFT JOIN inserted_email_carry
+    AS email
+    ON email.session_id =
+       session.session_id
+
+  WHERE eligible.has_phone_verified
+),
+inserted_phone_carry AS (
+  INSERT INTO hbce_onboarding_session_events (
+    event_id,
+    session_id,
+    event_seq,
+    event_type,
+    previous_event_hash,
+    event_hash,
+    event_payload_sha256,
+    occurred_at,
+    created_at
+  )
+  SELECT
+    $14,
+    session_id,
+    event_seq,
+    'PHONE_VERIFIED',
+    previous_event_hash,
+    event_hash,
+    $15,
+    $4::timestamptz,
+    $6::timestamptz
+  FROM phone_carry_derived
+  RETURNING
+    session_id
+)
+SELECT
+  session.session_id,
+  session.onboarding_id,
+  session.subject_id,
+  session.token_sha256,
+  session.issued_state,
+  session.issued_at,
+  session.absolute_expires_at,
+  session.rotated_from_session_id,
+  session.created_at
+FROM inserted_new_session AS session
+JOIN inserted_new_session_created AS created
+  ON created.session_id =
+     session.session_id
+LEFT JOIN inserted_email_carry AS email_carry
+  ON email_carry.session_id =
+     session.session_id
+LEFT JOIN inserted_phone_carry AS phone_carry
+  ON phone_carry.session_id =
+     session.session_id
+`;
+
 const ROTATE_STARTED_SQL = `
 WITH source_session AS (
   SELECT
@@ -790,6 +1432,15 @@ WITH source_session AS (
   FROM hbce_onboarding_sessions
   WHERE session_id = $1
     AND issued_state = 'STARTED'
+    AND NOT EXISTS (
+      SELECT 1
+      FROM hbce_onboarding_session_events factor
+      WHERE factor.session_id = $1
+        AND factor.event_type IN (
+          'EMAIL_VERIFIED',
+          'PHONE_VERIFIED'
+        )
+    )
     AND NOT EXISTS (
       SELECT 1
       FROM hbce_ipr_recovery_consumptions rc
@@ -1557,7 +2208,9 @@ export class NeonOnboardingSessionEventCommands
       const eventId =
         generateOnboardingSessionEventId();
 
-      const contact = input.verifiedContact;
+      const contact = recoveryPreviewEnabled()
+        ? input.verifiedContact
+        : undefined;
 
       const contactRecordId =
         `contact_${eventId}`;
@@ -1834,7 +2487,9 @@ export class NeonOnboardingSessionEventCommands
             },
             {
               query:
-                ROTATE_STARTED_SQL,
+                recoveryPreviewEnabled()
+                  ? ROTATE_STARTED_SQL
+                  : LEGACY_ROTATE_STARTED_SQL,
               parameters: [
                 input.sourceSessionId,
                 input.newSessionId,
@@ -1957,7 +2612,9 @@ async rotateToContactVerified(
             },
             {
               query:
-                ROTATE_CONTACT_VERIFIED_SQL,
+                recoveryPreviewEnabled()
+                  ? ROTATE_CONTACT_VERIFIED_SQL
+                  : LEGACY_ROTATE_CONTACT_VERIFIED_SQL,
               parameters: [
                 input.sourceSessionId,
                 input.newSessionId,
@@ -2013,4 +2670,29 @@ export function createNeonOnboardingSessionEventCommands(
   return new NeonOnboardingSessionEventCommands(
     executor
   );
+}
+
+function recoveryPreviewEnabled(): boolean {
+  if (
+    process.env.HBCE_GATE01_PREVIEW !== "1" ||
+    process.env.VERCEL_ENV === "production"
+  ) {
+    return false;
+  }
+
+  const url =
+    process.env.HBCE_GATE01_LAB_DATABASE_URL;
+
+  if (
+    !url ||
+    url !== process.env.DATABASE_URL ||
+    new URL(url).hostname !==
+      "ep-polished-grass-bhnt3rm2.c-10.eu-central-1.aws.neon.tech"
+  ) {
+    throw new Error(
+      "RECOVERY_DATABASE_BINDING_INVALID"
+    );
+  }
+
+  return true;
 }

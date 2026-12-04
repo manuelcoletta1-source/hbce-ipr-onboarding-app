@@ -300,8 +300,10 @@ export async function executeAuthorizedRecovery(
             FROM hbce_onboarding_session_events e
             WHERE e.session_id = $7::text
               AND e.event_type = 'SESSION_ROTATED'
-              AND e.event_payload_sha256 =
-                  $11::text
+              AND (
+                e.event_payload_sha256 = $11::text
+                OR e.occurred_at <= a.authorized_at
+              )
           )
       ) THEN 1 ELSE 0 END
         AS recovery_atomic_binding

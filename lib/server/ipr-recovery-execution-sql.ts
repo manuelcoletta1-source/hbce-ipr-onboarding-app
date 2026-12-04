@@ -46,6 +46,61 @@ WITH eligible AS (
     AND s.issued_state = 'CONTACT_VERIFIED'
     AND NOT EXISTS (
       SELECT 1
+      FROM hbce_ipr_v4_certificates later
+      WHERE later.onboarding_id = a.onboarding_id
+        AND later.subject_id = a.subject_id
+        AND later.gate_number > 1
+    )
+    AND NOT EXISTS (
+      SELECT 1
+      FROM hbce_ipr_recovery_authorizations prior_auth
+      JOIN hbce_ipr_recovery_consumptions prior_use
+        ON prior_use.authorization_id =
+           prior_auth.authorization_id
+      JOIN hbce_onboarding_sessions finalized
+        ON finalized.rotated_from_session_id =
+           prior_use.recovery_session_id
+      WHERE prior_auth.onboarding_id =
+            a.onboarding_id
+        AND prior_auth.subject_id = a.subject_id
+        AND finalized.issued_state =
+            'CONTACT_VERIFIED'
+    )
+    AND (
+      s.absolute_expires_at <= statement_timestamp()
+      OR (
+        COALESCE(
+          (
+            SELECT max(activity.occurred_at)
+            FROM hbce_onboarding_session_events activity
+            WHERE activity.session_id = s.session_id
+              AND activity.event_type = 'SESSION_ACTIVITY'
+          ),
+          s.issued_at
+        ) + interval '1800 seconds'
+      ) <= statement_timestamp()
+    )
+    AND NOT EXISTS (
+      SELECT 1
+      FROM hbce_onboarding_sessions active
+      WHERE active.onboarding_id = a.onboarding_id
+        AND active.subject_id = a.subject_id
+        AND active.session_id <> s.session_id
+        AND active.absolute_expires_at >
+            statement_timestamp()
+        AND NOT EXISTS (
+          SELECT 1
+          FROM hbce_onboarding_session_events terminal
+          WHERE terminal.session_id = active.session_id
+            AND terminal.event_type IN (
+              'SESSION_ROTATED',
+              'SESSION_REVOKED',
+              'SESSION_EXPIRED'
+            )
+        )
+    )
+    AND NOT EXISTS (
+      SELECT 1
       FROM hbce_ipr_recovery_consumptions r
       WHERE r.authorization_id = a.authorization_id
     )
@@ -54,7 +109,6 @@ WITH eligible AS (
       FROM hbce_onboarding_session_events t
       WHERE t.session_id = s.session_id
         AND t.event_type IN (
-          'SESSION_ROTATED',
           'SESSION_REVOKED',
           'SESSION_EXPIRED'
         )
@@ -97,6 +151,13 @@ rotated AS (
     $6::timestamptz,
     $6::timestamptz
   FROM eligible
+  WHERE NOT EXISTS (
+    SELECT 1
+    FROM hbce_onboarding_session_events prior
+    WHERE prior.session_id =
+          eligible.source_session_id
+      AND prior.event_type = 'SESSION_ROTATED'
+  )
   RETURNING session_id
 ),
 successor AS (
@@ -122,8 +183,16 @@ successor AS (
     e.source_session_id,
     $6::timestamptz
   FROM eligible e
-  JOIN rotated r
+  LEFT JOIN rotated r
     ON r.session_id = e.source_session_id
+  WHERE r.session_id IS NOT NULL
+     OR EXISTS (
+       SELECT 1
+       FROM hbce_onboarding_session_events prior
+       WHERE prior.session_id =
+             e.source_session_id
+         AND prior.event_type = 'SESSION_ROTATED'
+     )
   RETURNING *
 ),
 created AS (
