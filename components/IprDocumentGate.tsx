@@ -3,6 +3,11 @@
 import { useState } from "react";
 import Link from "next/link";
 
+import {
+  declarationFields,
+  parseDocumentDeclaration
+} from "@/lib/ipr-document-declaration";
+
 export function IprDocumentGate({
   gate
 }: {
@@ -21,7 +26,14 @@ export function IprDocumentGate({
     useState<Record<string, unknown> | null>(null);
 
   const [busy, setBusy] = useState(false);
-  const [downloaded, setDownloaded] = useState(false);
+  const [declaration, setDeclaration] =
+    useState<Record<string, string>>({});
+
+  const fields = declarationFields(gate);
+
+  const ready = fields.every(
+    ([key]) => !!declaration[key]?.trim()
+  );
   const [message, setMessage] = useState("");
 
   const title =
@@ -51,7 +63,23 @@ export function IprDocumentGate({
         return;
       }
 
+      let validated: Record<string, string>;
+
+      try {
+        validated = parseDocumentDeclaration(
+          gate, declaration
+        );
+      } catch {
+        setMessage("Controlla tutti i dati dichiarati.");
+        return;
+      }
+
       const data = new FormData();
+
+      data.append(
+        "declaration",
+        JSON.stringify(validated)
+      );
 
       data.append("certificate", previous);
       data.append("front", front);
@@ -79,7 +107,9 @@ export function IprDocumentGate({
       }
 
       setCertificate(result.certificate);
-      setMessage("Acquisizione registrata.");
+      setMessage(
+        "Acquisizione registrata. Scarica il certificato prima di continuare."
+      );
 
     } catch {
       setMessage(
@@ -110,7 +140,7 @@ export function IprDocumentGate({
 
     setTimeout(() => URL.revokeObjectURL(url), 1000);
 
-    setDownloaded(true);
+
   }
 
   return (
@@ -123,7 +153,7 @@ export function IprDocumentGate({
         <h1 className="hbce-title">{title}</h1>
 
         <p className="hbce-lead">
-          Carica il certificato precedente
+          Inserisci i dati manualmente. Carica il certificato precedente
           e il documento fronte e retro.
         </p>
       </section>
@@ -144,6 +174,33 @@ export function IprDocumentGate({
               }
             />
           </div>
+
+          <h2>Dati riportati sul documento</h2>
+
+          {fields.map(([key, label, type]) => (
+            <div className="hbce-field" key={key}>
+              <label htmlFor={`document-${key}`}>
+                {label}
+              </label>
+              <input
+                id={`document-${key}`}
+                type={type}
+                required
+                maxLength={150}
+                autoComplete="off"
+                disabled={busy || !!certificate}
+                value={declaration[key] ?? ""}
+                onChange={event => {
+                  const value = event.target.value;
+
+                  setDeclaration(old => ({
+                    ...old,
+                    [key]: value
+                  }));
+                }}
+              />
+            </div>
+          ))}
 
           <div className="hbce-field">
             <label>{title} - fronte</label>
@@ -173,7 +230,7 @@ export function IprDocumentGate({
             <button
               type="button"
               className="hbce-btn hbce-btn--primary"
-              disabled={!previous || !front || !back || busy}
+              disabled={!ready || !previous || !front || !back || busy}
               onClick={submit}
             >
               {busy
@@ -194,7 +251,7 @@ export function IprDocumentGate({
             </button>
           )}
 
-          {downloaded && gate === 2 && (
+          {certificate && gate === 2 && (
             <Link
               className="hbce-btn"
               href="/onboarding/documents"
@@ -203,7 +260,7 @@ export function IprDocumentGate({
             </Link>
           )}
 
-          {downloaded && gate === 3 && (
+          {certificate && gate === 3 && (
             <Link
               className="hbce-btn"
               href="/onboarding/photo-video"

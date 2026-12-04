@@ -1,6 +1,10 @@
 import "server-only";
 
 import {
+  parseDocumentDeclaration
+} from "../ipr-document-declaration";
+
+import {
   NextResponse,
   type NextRequest
 } from "next/server";
@@ -133,8 +137,8 @@ export async function handleDocumentGate(
     const keys = [...form.keys()];
 
     if (
-      keys.length !== 3 ||
-      !["certificate", "front", "back"].every(
+      keys.length !== 4 ||
+      !["certificate", "front", "back", "declaration"].every(
         k => form.getAll(k).length === 1
       )
     ) {
@@ -167,18 +171,41 @@ export async function handleDocumentGate(
       return reply("CERTIFICATE_INVALID", 400);
     }
 
+    const rawDeclaration = form.get("declaration");
+
+    if (
+      typeof rawDeclaration !== "string" ||
+      rawDeclaration.length > 4096
+    ) {
+      return reply("DECLARATION_INVALID", 400);
+    }
+
+    let declaration: Record<string, string>;
+
+    try {
+      declaration = parseDocumentDeclaration(
+        gate,
+        JSON.parse(rawDeclaration)
+      );
+    } catch {
+      return reply("DECLARATION_INVALID", 400);
+    }
+
     const certificate =
       await acquireDocumentGate(
         authority,
         gate,
         input,
         front,
-        back
+        back,
+        declaration
       );
 
     return reply("CERTIFICATE_ISSUED", 201, {
       certificate,
       custody_confirmed: true,
+      declaration_acquired: true,
+      document_match_verified: false,
       source_proof_verified: false
     });
 

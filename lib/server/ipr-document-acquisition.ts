@@ -1,6 +1,14 @@
 import "server-only";
 
 import {
+  sealDocumentDeclaration
+} from "./ipr-document-declaration-custody";
+
+import {
+  parseDocumentDeclaration
+} from "../ipr-document-declaration";
+
+import {
   createHash,
   randomUUID
 } from "node:crypto";
@@ -81,7 +89,8 @@ export async function acquireDocumentGate(
   gate: 2 | 3,
   previousInput: unknown,
   front: File,
-  back: File
+  back: File,
+  declaration: Record<string, string>
 ) {
   const issuer = getGateIssuer();
 
@@ -97,6 +106,16 @@ export async function acquireDocumentGate(
 
   const sql = issuer.sql;
   const acquisitionId = `acq_${randomUUID()}`;
+
+  const sealedDeclaration = sealDocumentDeclaration(
+    parseDocumentDeclaration(gate, declaration),
+    {
+      subjectId: authority.subjectId,
+      onboardingId: authority.onboardingId,
+      acquisitionId,
+      gate
+    }
+  );
 
   const kind =
     gate === 2
@@ -163,6 +182,7 @@ export async function acquireDocumentGate(
   };
 
   let reserved = false;
+  let stage = "RESERVATION";
 
   try {
     const reservation = await sql.transaction(
@@ -182,9 +202,11 @@ export async function acquireDocumentGate(
             acquisition_id,
             onboarding_id,
             subject_id,
-            gate_number
+            gate_number,
+            declaration_ciphertext,
+            declaration_sha256
           )
-          SELECT $4,$2,$3,$5
+          SELECT $4,$2,$3,$5,$8,$9
           WHERE ${LIVE_AUTHORITY}
           AND EXISTS (
             SELECT 1
@@ -201,7 +223,9 @@ export async function acquireDocumentGate(
           acquisitionId,
           gate,
           previous.payload.certificateId,
-          previous.payloadSha256
+          previous.payloadSha256,
+          sealedDeclaration.envelope,
+          sealedDeclaration.sha256
         ]),
 
         ...records.map(r => txn.query(`
@@ -242,6 +266,7 @@ export async function acquireDocumentGate(
     }
 
     reserved = true;
+    stage = "PRIVATE_CUSTODY";
 
     const blobStore =
       createPrivateBlobArtifactStore();
@@ -274,9 +299,12 @@ export async function acquireDocumentGate(
       await metadata.insert(uploaded);
     }
 
+    stage = "CERTIFICATE_SIGNING";
+
     const evidenceSha256 = createHash("sha256")
       .update(JSON.stringify({
-        profile: "HBCE-DOCUMENT-EVIDENCE-v1",
+        profile: "HBCE-DOCUMENT-EVIDENCE-v2",
+        declarationSha256: sealedDeclaration.sha256,
         acquisitionId,
         gate,
         previousPayloadSha256:
@@ -303,6 +331,8 @@ export async function acquireDocumentGate(
     }, issuer.privateKey);
 
     const p = certificate.payload;
+
+    stage = "ATOMIC_COMPLETION";
 
     const completion = await sql.transaction(
       txn => [
@@ -342,13 +372,13 @@ export async function acquireDocumentGate(
             issuer_signature,
             issued_at
           )
-          SELECT $4,$2,$3,$1,$5,$6,
+          SELECT $4,$2,$3,$1,$5::smallint,$6,
                  $7,$8,$9,$10,$11
           FROM hbce_document_acquisitions
           WHERE acquisition_id = $12
             AND onboarding_id = $2
             AND subject_id = $3
-            AND gate_number = $5
+            AND gate_number = $5::smallint
             AND status = 'COMPLETE'
             AND ${LIVE_AUTHORITY}
           RETURNING certificate_id, payload_sha256
@@ -382,6 +412,26 @@ export async function acquireDocumentGate(
     return certificate;
 
   } catch (error) {
+    const candidate =
+      error && typeof error === "object"
+        ? (error as { code?: unknown }).code
+        : undefined;
+
+    const sqlState =
+      typeof candidate === "string" &&
+      /^[A-Z0-9]{5}$/.test(candidate)
+        ? candidate
+        : null;
+
+    console.warn(
+      "[HBCE_DOCUMENT_GATE_FAILURE]",
+      JSON.stringify({
+        gate,
+        stage,
+        sqlState
+      })
+    );
+
     if (reserved) {
       try {
         await sql.query(`
