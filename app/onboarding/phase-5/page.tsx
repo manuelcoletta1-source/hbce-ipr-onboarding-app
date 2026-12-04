@@ -270,6 +270,13 @@ export default function Gate05Page() {
               governato a JOKER-C2.
             </p>
 
+            <a
+              className="hbce-btn hbce-btn--primary"
+              href="/onboarding/gate-06"
+            >
+              Continua al Gate 06 · IOSPACE
+            </a>
+
           </section>
         )}
 
