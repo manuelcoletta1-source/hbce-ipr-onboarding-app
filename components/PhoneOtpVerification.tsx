@@ -215,11 +215,13 @@ export default function PhoneOtpVerification({
         !requestResult.response.ok ||
         !isValidSendSuccess(data)
       ) {
+        const reason =
+          data.ok === false
+            ? data.reason ?? "UNKNOWN_FAILURE"
+            : "INVALID_RESPONSE";
+
         setMessage(
-          getResponseMessage(
-            data,
-            "Phone verification code could not be sent."
-          )
+          `Invio SMS non riuscito: ${reason} (HTTP ${requestResult.response.status})`
         );
         return;
       }
@@ -462,7 +464,13 @@ export default function PhoneOtpVerification({
           <button
             className="hbce-btn"
             type="button"
-            disabled={disabled || isSending || !normalizedPhone}
+            disabled={
+              disabled ||
+              isSending ||
+              isVerifying ||
+              isVerified ||
+              !normalizedPhone
+            }
             onClick={sendCode}
           >
             {isSending ? "Invio del codice SMS" : "Invia codice SMS"}

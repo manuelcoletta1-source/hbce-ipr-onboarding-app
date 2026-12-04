@@ -143,6 +143,11 @@ function jsonError(
   status: number,
   message: string
 ): NextResponse {
+  console.warn(
+    "[HBCE_SMS_SEND_DIAGNOSTIC]",
+    JSON.stringify({ reason, status })
+  );
+
   return NextResponse.json(
     {
       ok: false,
