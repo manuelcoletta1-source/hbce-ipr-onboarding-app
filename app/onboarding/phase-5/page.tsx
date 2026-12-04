@@ -16,6 +16,38 @@ export default function Gate05Page() {
   const [status, setStatus] =
     useState("");
 
+  const [issued, setIssued] = useState<{
+    certificate: Record<string, unknown>;
+    ipr_id: string;
+    ipr_card_id: string;
+    card_serial: string;
+    card_sha256: string;
+  } | null>(null);
+
+  function download(
+    name: string,
+    data: unknown
+  ) {
+    const url = URL.createObjectURL(
+      new Blob(
+        [JSON.stringify(data, null, 2)],
+        { type: "application/json" }
+      )
+    );
+
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+
+    setTimeout(
+      () => URL.revokeObjectURL(url),
+      1000
+    );
+  }
+
   async function submit() {
     if (!file || !accepted || busy) return;
 
@@ -49,6 +81,31 @@ export default function Gate05Page() {
       );
 
       const result = await response.json();
+
+      if (
+        response.status === 201 &&
+        result.status === "CERTIFICATE_ISSUED" &&
+        result.certificate05_issued === true &&
+        result.ipr_card_issued === true &&
+        result.certificate?.payload?.gate === 5 &&
+        typeof result.ipr_id === "string" &&
+        typeof result.ipr_card_id === "string" &&
+        typeof result.card_serial === "string" &&
+        typeof result.card_sha256 === "string"
+      ) {
+        setIssued({
+          certificate: result.certificate,
+          ipr_id: result.ipr_id,
+          ipr_card_id: result.ipr_card_id,
+          card_serial: result.card_serial,
+          card_sha256: result.card_sha256
+        });
+
+        setStatus(
+          "Carta IPR e CERT-05 emessi."
+        );
+        return;
+      }
 
       if (
         response.status === 202 &&
@@ -149,12 +206,12 @@ export default function Gate05Page() {
         <button
           type="button"
           className="hbce-btn hbce-btn--primary"
-          disabled={!file || !accepted || busy}
+          disabled={!file || !accepted || busy || issued !== null}
           onClick={submit}
         >
           {busy
             ? "Verifica in corso..."
-            : "Verifica CERT-04"}
+            : "Verifica / aggiorna certificazione"}
         </button>
 
         {status && <p role="status">{status}</p>}
@@ -162,6 +219,59 @@ export default function Gate05Page() {
         <div className="hbce-divider" />
 
         <h2>Carta IPR e CERT-05</h2>
+
+        {issued && (
+          <section className="hbce-card hbce-card--success">
+
+            <p>Identificativo IPR</p>
+            <strong>{issued.ipr_id}</strong>
+
+            <p>Carta IPR</p>
+            <strong>{issued.ipr_card_id}</strong>
+
+            <p>Numero seriale</p>
+            <strong>{issued.card_serial}</strong>
+
+            <p>SHA-256</p>
+            <code style={{ overflowWrap: "anywhere" }}>
+              {issued.card_sha256}
+            </code>
+
+            <button
+              type="button"
+              className="hbce-btn"
+              onClick={() => download(
+                "HBCE-IPR-CARD.json",
+                {
+                  ipr_id: issued.ipr_id,
+                  ipr_card_id: issued.ipr_card_id,
+                  card_serial: issued.card_serial,
+                  card_sha256: issued.card_sha256,
+                  certificate: issued.certificate
+                }
+              )}
+            >
+              Scarica Carta IPR
+            </button>
+
+            <button
+              type="button"
+              className="hbce-btn hbce-btn--primary"
+              onClick={() => download(
+                "HBCE-IPR-CERT-05.json",
+                issued.certificate
+              )}
+            >
+              Scarica CERT-05
+            </button>
+
+            <p>
+              Conserva CERT-05 per l'accesso
+              governato a JOKER-C2.
+            </p>
+
+          </section>
+        )}
 
         <p>
           Emissione subordinata alla verifica

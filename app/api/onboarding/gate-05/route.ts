@@ -34,6 +34,10 @@ import {
   ATOMIC_LOCK_SESSION_SQL
 } from "@/lib/server/ipr-private-custody-atomic-sql";
 
+import {
+  issueGate05Certificate
+} from "@/lib/server/ipr-gate05-issuance";
+
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
@@ -45,7 +49,8 @@ function reply(
   return NextResponse.json({
     status,
     ...extra,
-    issuance_authorized: false,
+    issuance_authorized:
+      status === "CERTIFICATE_ISSUED",
     joker_c2_access: "DENIED"
   }, {
     status: code,
@@ -247,6 +252,28 @@ export async function POST(request: NextRequest) {
       !registered
     ) {
       return reply("REQUEST_UNCONFIRMED", 503);
+    }
+
+    const issued = await issueGate05Certificate(
+      authority,
+      previous,
+      registered.request_id
+    );
+
+    if (issued) {
+      return reply("CERTIFICATE_ISSUED", 201, {
+        request_id: registered.request_id,
+        certificate04_verified: true,
+        policy_acceptance_persisted: true,
+        identity_verified: true,
+        ipr_card_issued: true,
+        certificate05_issued: true,
+        certificate: issued.certificate,
+        ipr_id: issued.iprId,
+        ipr_card_id: issued.cardId,
+        card_serial: issued.cardSerial,
+        card_sha256: issued.cardHash
+      });
     }
 
     return reply("HUMAN_REVIEW_REQUIRED", 202, {
