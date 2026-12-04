@@ -5,27 +5,39 @@ import { ROUTES } from "@/lib/constants";
 const STEPS = [
   {
     number: "01",
-    title: "Registrazione",
+    title: "UNEBDO · Registrazione",
     description:
-      "Verifica il tuo indirizzo email e il tuo numero di telefono."
+      "Nome, cognome, email e telefono. Verifica OTP ed emissione CERT-01."
   },
   {
     number: "02",
-    title: "Identificazione",
+    title: "OPC · Identità fiscale",
     description:
-      "Verifica la tua identita elettronica attraverso una fonte attendibile."
+      "Inserimento CERT-01, codice fiscale e tessera sanitaria fronte e retro. Emissione CERT-02."
   },
   {
     number: "03",
-    title: "Riferimento territoriale e fiscale",
+    title: "NEUROLOOP · Identificazione",
     description:
-      "Associa i riferimenti nazionali necessari al tuo profilo IPR."
+      "Inserimento CERT-02 e documento CIE fronte e retro. Emissione CERT-03."
   },
   {
     number: "04",
-    title: "Sottoscrizione",
+    title: "METAEXCHANGE · Evidenza fotografica",
     description:
-      "Esamina le clausole e completa la procedura contrattuale."
+      "Inserimento CERT-03 e tre fotografie: frontale, sinistra e destra. Nessun video. Emissione CERT-04."
+  },
+  {
+    number: "05",
+    title: "CYBERGLOBAL · Autorità",
+    description:
+      "Inserimento CERT-04, accettazione delle policy e verifica umana. Emissione IPR Card e CERT-05."
+  },
+  {
+    number: "06",
+    title: "IOSPACE · JOKER-C2",
+    description:
+      "Inserimento CERT-05, emissione CERT-06 e trasferimento governato verso JOKER-C2."
   }
 ] as const;
 
@@ -38,7 +50,7 @@ export default function OnboardingPage() {
         </p>
 
         <h1 className="hbce-title">
-          Identita operativa IPR
+          IPR ONBOARDING · MATRIX-SIX
         </h1>
 
         <p className="hbce-lead">
@@ -52,7 +64,7 @@ export default function OnboardingPage() {
             className="hbce-btn hbce-btn--primary"
             href={ROUTES.onboardingStart}
           >
-            Inizia registrazione
+            Inizia Gate 01
           </Link>
         </div>
       </section>
