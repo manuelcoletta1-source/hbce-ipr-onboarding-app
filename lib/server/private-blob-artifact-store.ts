@@ -17,7 +17,8 @@ export const PRIVATE_ARTIFACT_KINDS = [
   "VIDEO_LIVENESS_EVIDENCE",
   "PHASE_CERTIFICATE",
   "OPERATIONAL_CERTIFICATE",
-  "IPR_PDF"
+  "IPR_PDF",
+  "IPR_V4_CONTACT_SOURCE"
 ] as const;
 
 export type PrivateArtifactKind =
