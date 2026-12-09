@@ -1,6 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
+
+import {
+  isIprV4IntakeAvailable
+} from "@/lib/ipr-v4-contact-intake";
 import IprV4ContactIntake from "@/components/IprV4ContactIntake";
 
 import {
@@ -66,9 +70,16 @@ export default function IprV4ContactStatus() {
   const [result, setResult] =
     useState<IprV4ContactView | null>(null);
 
+  const checking = useRef(false);
+
+  const [intakeAvailable, setIntakeAvailable] =
+    useState(false);
+
   async function checkStatus() {
+    if (checking.current) return;
+
+    checking.current = true;
     setPending(true);
-    setResult(null);
 
     try {
       const response = await fetch(
@@ -102,17 +113,48 @@ export default function IprV4ContactStatus() {
             true
           )
         ) {
+          setIntakeAvailable(false);
           setResult("UNAVAILABLE");
           return;
         }
       }
 
+      if (status === "NOT_CONFIRMED") {
+        const readiness = await fetch(
+          "/api/onboarding/v4/intake-status",
+          {
+            method: "GET",
+            credentials: "same-origin",
+            cache: "no-store",
+            headers: {
+              Accept: "application/json"
+            },
+            signal: AbortSignal.timeout(10000)
+          }
+        );
+
+        const readinessPayload: unknown =
+          await readiness.json();
+
+        const available =
+          isIprV4IntakeAvailable(
+            readiness.status,
+            readinessPayload
+          );
+
+        setIntakeAvailable(available);
+      } else {
+        setIntakeAvailable(false);
+      }
+
       setResult(status);
 
     } catch {
+      setIntakeAvailable(false);
       setResult("UNAVAILABLE");
 
     } finally {
+      checking.current = false;
       setPending(false);
     }
   }
@@ -153,9 +195,20 @@ export default function IprV4ContactStatus() {
 
         <div className="hbce-divider" />
 
+        {intakeAvailable ? (
+          <IprV4ContactIntake
+            disabled={pending}
+          />
+        ) : null}
+
         {!pending &&
-          result === "NOT_CONFIRMED" ? (
-            <IprV4ContactIntake />
+          result === "NOT_CONFIRMED" &&
+          !intakeAvailable ? (
+            <p className="hbce-small" role="status">
+              Registrazione non disponibile
+              per la sessione corrente.
+              Nessun dato aggiuntivo richiesto.
+            </p>
           ) : null}
 
         {workflow.gates.map(gate => (

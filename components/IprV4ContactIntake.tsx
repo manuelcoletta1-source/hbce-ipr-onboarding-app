@@ -16,7 +16,11 @@ import {
   type IprV4ContactInput
 } from "@/lib/ipr-v4-contact-intake";
 
-export default function IprV4ContactIntake() {
+export default function IprV4ContactIntake({
+  disabled = false
+}: {
+  disabled?: boolean;
+}) {
   const [email, setEmail] =
     useState("");
 
@@ -38,7 +42,7 @@ export default function IprV4ContactIntake() {
   function handleSubmit(event: FormEvent) {
     event.preventDefault();
 
-    if (contacts) return;
+    if (contacts || disabled) return;
 
     const value =
       normalizeIprV4ContactInput(email, phone);
@@ -78,6 +82,7 @@ export default function IprV4ContactIntake() {
               type="email"
               autoComplete="email"
               maxLength={254}
+              disabled={disabled}
               required
               value={email}
               onChange={event => {
@@ -95,6 +100,7 @@ export default function IprV4ContactIntake() {
               autoComplete="tel"
               maxLength={32}
               placeholder="+39"
+              disabled={disabled}
               required
               value={phone}
               onChange={event => {
@@ -116,6 +122,7 @@ export default function IprV4ContactIntake() {
 
           <button
             type="submit"
+            disabled={disabled}
             className="hbce-btn hbce-btn--primary"
           >
             Continua con la verifica
@@ -123,17 +130,32 @@ export default function IprV4ContactIntake() {
         </form>
       ) : (
         <>
-          <EmailOtpVerification
-            emailValue={contacts.email}
-            disabled={emailDone}
-            onVerified={() => setEmailDone(true)}
-          />
+          {!emailDone ? (
+            <EmailOtpVerification
+              emailValue={contacts.email}
+              disabled={disabled}
+              onVerified={() => setEmailDone(true)}
+            />
+          ) : (
+            <p className="hbce-small">
+              Verifica email completata nel modulo.
+            </p>
+          )}
 
-          <PhoneOtpVerification
-            phoneValue={contacts.phone}
-            disabled={phoneDone}
-            onVerified={() => setPhoneDone(true)}
-          />
+          {emailDone && !phoneDone ? (
+            <PhoneOtpVerification
+              phoneValue={contacts.phone}
+              disabled={disabled}
+              onVerified={() => setPhoneDone(true)}
+            />
+          ) : null}
+
+          {emailDone && phoneDone ? (
+            <p role="status">
+              Verifiche OTP terminate.
+              Controlla ora lo stato IPR sul server.
+            </p>
+          ) : null}
 
           <p className="hbce-small">
             Dopo le verifiche premi nuovamente

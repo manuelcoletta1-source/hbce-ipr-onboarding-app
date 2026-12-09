@@ -51,3 +51,34 @@ export function normalizeIprV4ContactInput(
     phone: normalizedPhone
   };
 }
+
+/**
+ * Strict UI response validation only.
+ * A positive response is not identity evidence.
+ */
+export function isIprV4IntakeAvailable(
+  status: number,
+  payload: unknown
+): boolean {
+  if (
+    status !== 200 ||
+    typeof payload !== "object" ||
+    payload === null ||
+    Array.isArray(payload)
+  ) {
+    return false;
+  }
+
+  const data = payload as Record<string, unknown>;
+
+  return (
+    Object.keys(data).length === 6 &&
+    data.ok === true &&
+    data.profile ===
+      "HBCE-IPR-EU-MIN-V4-CANDIDATE" &&
+    data.intake_available === true &&
+    data.certificate_issued === false &&
+    data.runtime_access_authorized === false &&
+    data.decision === "HOLD"
+  );
+}
