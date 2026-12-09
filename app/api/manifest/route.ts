@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { getIprV4IdentityPolicyManifest } from "@/lib/ipr-v4-identity-policy";
 import { getIprV4ProfileManifest } from "@/lib/ipr-v4-profile";
 
 import {
@@ -49,6 +50,7 @@ export async function GET() {
       organization: ORG_NAME,
       mode: "mvp",
       candidate_ipr_v4: getIprV4ProfileManifest(),
+      candidate_ipr_v4_identity_policy: getIprV4IdentityPolicyManifest(),
       operational_rule: CORE_PRODUCT_RULE,
       production_identity_verification: false,
       official_identity_issuance: false,

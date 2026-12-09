@@ -89,6 +89,39 @@ export default function IprV4ContactStatus() {
             : "Nessun controllo richiesto in questa pagina."}
       </p>
 
+      {result === "CONFIRMED" ? (
+        <div className="hbce-card hbce-card--soft">
+          <p className="hbce-kicker">
+            Prossime verifiche IPR V4
+          </p>
+
+          <h3>02 · Identità fiscale</h3>
+
+          <p className="hbce-small">
+            Il codice fiscale sarà richiesto
+            soltanto quando necessario.
+            Il servizio di riscontro
+            istituzionale non è ancora attivo.
+          </p>
+
+          <div className="hbce-divider" />
+
+          <h3>03 · Identità civile</h3>
+
+          <p className="hbce-small">
+            Identificazione tramite una fonte
+            istituzionale autorizzata.
+            Integrazione non ancora attiva.
+          </p>
+
+          <p className="hbce-small">
+            Nessun documento aggiuntivo
+            richiesto in questa consultazione.
+            Nessun certificato V4 emesso.
+          </p>
+        </div>
+      ) : null}
+
       <p className="hbce-small">
         Consultazione dello stato V4 candidato.
         Non emette certificati e non abilita
