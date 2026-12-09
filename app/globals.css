@@ -1,19 +1,19 @@
 :root {
-  --hbce-bg: #05111d;
-  --hbce-bg-soft: #081724;
-  --hbce-panel: #0a1e2d;
-  --hbce-panel-2: #102636;
-  --hbce-panel-3: #163445;
-  --hbce-text: #edf5fa;
-  --hbce-muted: #a8becd;
-  --hbce-muted-2: #91adbf;
+  --hbce-bg: #020305;
+  --hbce-bg-soft: #04070b;
+  --hbce-panel: #060b10;
+  --hbce-panel-2: #091119;
+  --hbce-panel-3: #0b1821;
+  --hbce-text: #e5fcff;
+  --hbce-muted: #a8cbd2;
+  --hbce-muted-2: #93b8c2;
   --hbce-line: rgba(255, 255, 255, 0.12);
   --hbce-line-2: rgba(255, 255, 255, 0.18);
-  --hbce-accent: #36dceb;
-  --hbce-accent-2: #68f3ff;
-  --hbce-danger: #ff8f8f;
-  --hbce-warning: #ffd38f;
-  --hbce-success: #9ee6b4;
+  --hbce-accent: #00f5ff;
+  --hbce-accent-2: #7cffff;
+  --hbce-danger: #ff3864;
+  --hbce-warning: #ffd600;
+  --hbce-success: #39ff88;
   --hbce-shadow: 0 24px 80px rgba(0, 0, 0, 0.42);
   --hbce-shadow-soft: 0 14px 42px rgba(0, 0, 0, 0.28);
   --hbce-radius: 18px;
@@ -46,7 +46,7 @@ body {
       rgba(104, 243, 255, 0.08),
       transparent 26rem
     ),
-    linear-gradient(180deg, #05111d 0%, #081724 52%, #05111d 100%);
+    linear-gradient(180deg, #020305 0%, #04070b 52%, #020305 100%);
   color: var(--hbce-text);
   font-family:
     Inter,
@@ -960,9 +960,9 @@ svg {
   flex: 0 0 52px;
   width: 52px;
   height: 52px;
-  border: 1px solid #36dceb;
+  border: 1px solid #00f5ff;
   border-radius: 50%;
-  color: #36dceb;
+  color: #00f5ff;
   font-size: 32px;
   line-height: 1;
 }
@@ -971,7 +971,7 @@ svg {
   gap: 4px;
 }
 .hbce-brand__title {
-  color: #edf5fa;
+  color: #e5fcff;
   letter-spacing: 0.07em;
 }
 .hbce-header {
@@ -984,18 +984,18 @@ svg {
    Presentation only */
 
 :root {
-    --hbce-bg:#05111d;
-    --hbce-bg-soft:#081724;
-    --hbce-panel:#0a1e2d;
-    --hbce-panel-2:#102636;
-    --hbce-panel-3:#163445;
-    --hbce-text:#edf5fa;
-    --hbce-muted:#a8becd;
-    --hbce-muted-2:#91adbf;
-    --hbce-line:#285064;
-    --hbce-line-2:#39677b;
-    --hbce-accent:#36dceb;
-    --hbce-accent-2:#68f3ff;
+    --hbce-bg:#020305;
+    --hbce-bg-soft:#04070b;
+    --hbce-panel:#060b10;
+    --hbce-panel-2:#091119;
+    --hbce-panel-3:#0b1821;
+    --hbce-text:#e5fcff;
+    --hbce-muted:#a8cbd2;
+    --hbce-muted-2:#93b8c2;
+    --hbce-line:#16454c;
+    --hbce-line-2:#25727c;
+    --hbce-accent:#00f5ff;
+    --hbce-accent-2:#7cffff;
     --hbce-radius:6px;
     --hbce-radius-2:8px;
     --hbce-max:1360px;
@@ -1006,12 +1006,12 @@ svg {
 body {
     background:
         linear-gradient(
-            90deg,#17334433 1px,transparent 1px
+            90deg,#092c3233 1px,transparent 1px
         ),
         linear-gradient(
-            #17334433 1px,transparent 1px
+            #092c3233 1px,transparent 1px
         ),
-        #05111d;
+        #020305;
     background-size:32px 32px;
     font-family:
         system-ui,-apple-system,
@@ -1019,8 +1019,8 @@ body {
 }
 
 .hbce-header {
-    background:#081724;
-    border-bottom:1px solid #285064;
+    background:#04070b;
+    border-bottom:1px solid #16454c;
 }
 
 .hbce-brand {
@@ -1037,7 +1037,7 @@ body {
     height:44px;
     border:0;
     border-radius:0;
-    color:#edf5fa;
+    color:#e5fcff;
     font-size:26px;
     background:transparent;
     font-family:
@@ -1058,13 +1058,13 @@ body {
 }
 
 .hbce-brand__title {
-    color:#edf5fa;
+    color:#e5fcff;
     font-size:.94rem;
     letter-spacing:.04em;
 }
 
 .hbce-brand__subtitle {
-    color:#36dceb;
+    color:#00f5ff;
     font-size:.72rem;
     letter-spacing:.045em;
 }
@@ -1074,26 +1074,26 @@ body {
 }
 
 .hbce-nav a.hbce-command-return {
-    border:1px solid #39677b;
-    color:#68f3ff;
+    border:1px solid #25727c;
+    color:#7cffff;
 }
 
 .hbce-kicker {
     border-radius:4px;
     letter-spacing:.1em;
-    color:#68f3ff;
+    color:#7cffff;
 }
 
 .hbce-card:not(
     .hbce-card--success,
     .hbce-card--danger
 ) {
-    background:#0a1e2d;
-    border-color:#285064;
+    background:#060b10;
+    border-color:#16454c;
 }
 
 .hbce-card.hbce-card--soft {
-    background:#102636;
+    background:#091119;
 }
 
 .hbce-btn {
@@ -1102,14 +1102,14 @@ body {
 }
 
 .hbce-btn--primary:not(:disabled) {
-    color:#05111d;
-    background:#36dceb;
-    border-color:#36dceb;
+    color:#020305;
+    background:#00f5ff;
+    border-color:#00f5ff;
 }
 
 .hbce-btn--primary:hover:not(:disabled) {
-    color:#05111d;
-    background:#68f3ff;
+    color:#020305;
+    background:#7cffff;
 }
 
 .hbce-step,
@@ -1130,13 +1130,13 @@ body {
 .hbce-field select,
 .hbce-field textarea {
     border-radius:6px;
-    background:#05111d;
+    background:#020305;
 }
 
 .hbce-field input:not([type="checkbox"]):focus,
 .hbce-field select:focus,
 .hbce-field textarea:focus {
-    border-color:#36dceb;
+    border-color:#00f5ff;
 }
 
 .hbce-field-error input:focus,
@@ -1146,13 +1146,13 @@ body {
 }
 
 :focus-visible {
-    outline:2px solid #68f3ff;
+    outline:2px solid #7cffff;
     outline-offset:3px;
 }
 
 .hbce-footer {
-    background:#081724;
-    border-top:1px solid #285064;
+    background:#04070b;
+    border-top:1px solid #16454c;
 }
 
 @media(max-width:560px) {
@@ -1187,4 +1187,77 @@ body {
     .hbce-upload-zone:hover {
         transform:none;
     }
+}
+
+/* HBCE CYBERPUNK EU DARK NEON R1
+   Presentation only */
+
+:root {
+    color-scheme: dark;
+    --hbce-bg: #020305;
+    --hbce-bg-soft: #04070b;
+    --hbce-panel: #060b10;
+    --hbce-panel-2: #091119;
+    --hbce-panel-3: #0b1821;
+    --hbce-text: #e5fcff;
+    --hbce-accent: #00f5ff;
+    --hbce-accent-2: #7cffff;
+    --hbce-success: #39ff88;
+    --hbce-danger: #ff3864;
+    --hbce-warning: #ffd600;
+    --hbce-line: #16454c;
+    --hbce-line-2: #25727c;
+}
+
+.hbce-brand__title,
+.hbce-brand__sigil,
+.hbce-title,
+.hbce-panel-title,
+.hbce-step__title {
+    color: var(--hbce-accent);
+}
+
+.hbce-btn:not(:disabled):not(.hbce-btn--danger) {
+    border-color: var(--hbce-accent);
+    color: var(--hbce-accent);
+}
+
+.hbce-btn--primary:not(:disabled) {
+    background: var(--hbce-accent);
+    color: #020305;
+}
+
+.hbce-btn--primary:hover:not(:disabled) {
+    background: var(--hbce-accent-2);
+    color: #020305;
+}
+
+.hbce-btn--danger:not(:disabled) {
+    color: var(--hbce-danger);
+    border-color: var(--hbce-danger);
+}
+
+.hbce-btn:disabled {
+    opacity: .58;
+    cursor: not-allowed;
+}
+
+.hbce-badge--success {
+    color: var(--hbce-success);
+    border-color: var(--hbce-success);
+}
+
+.hbce-badge--warning {
+    color: var(--hbce-warning);
+    border-color: var(--hbce-warning);
+}
+
+.hbce-badge--danger {
+    color: var(--hbce-danger);
+    border-color: var(--hbce-danger);
+}
+
+:focus-visible {
+    outline: 2px solid #00f5ff;
+    outline-offset: 3px;
 }
