@@ -24,6 +24,8 @@ import {
   IPR_V4_PROFILE
 } from "@/lib/ipr-v4-profile";
 
+import { readIprV4ContactEvidence } from "@/lib/server/ipr-v4-contact-evidence";
+
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
@@ -72,6 +74,14 @@ export async function GET(request: NextRequest) {
     if (authority.issuedState !== "CONTACT_VERIFIED") {
       return denied(403);
     }
+
+    const evidence =
+      await readIprV4ContactEvidence(authority);
+
+    if (!evidence) {
+      return denied(503);
+    }
+
 
     return NextResponse.json(
       {

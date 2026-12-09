@@ -49,6 +49,17 @@ vi.mock(
   })
 );
 
+import {
+  readIprV4ContactEvidence
+} from "../lib/server/ipr-v4-contact-evidence";
+
+vi.mock(
+  "@/lib/server/ipr-v4-contact-evidence",
+  () => ({
+    readIprV4ContactEvidence: vi.fn()
+  })
+);
+
 const token =
   Buffer.alloc(32, 19).toString("base64url");
 
@@ -123,6 +134,16 @@ function request(
 
 beforeEach(() => {
   vi.resetAllMocks();
+
+  vi.mocked(readIprV4ContactEvidence)
+    .mockResolvedValue({
+      emailEventHash: "a".repeat(64),
+      phoneEventHash: "b".repeat(64),
+      contactEventHash: "c".repeat(64),
+      rotationEventHash: "d".repeat(64),
+      genesisEventHash: "e".repeat(64)
+    });
+
 
   vi.mocked(createNeonOnboardingSessionRepository)
     .mockReturnValue(repository);
@@ -272,5 +293,44 @@ describe("IPR V4 canonical contact status", () => {
     const response = await GET(request());
 
     expect(response.status).toBe(503);
+  });
+});
+
+
+describe("IPR V4 evidence boundary", () => {
+  it("denies confirmation when persistent evidence is absent", async () => {
+    vi.mocked(readIprV4ContactEvidence)
+      .mockResolvedValue(null);
+
+    const response = await GET(request());
+    const body = await response.json();
+
+    expect(response.status).toBe(503);
+    expect(body.contact_status)
+      .toBe("NOT_ESTABLISHED");
+
+    expect(body.certificate_issued).toBe(false);
+    expect(body.runtime_access_authorized).toBe(false);
+  });
+
+  it("denies confirmation on evidence dependency failure", async () => {
+    vi.mocked(readIprV4ContactEvidence)
+      .mockRejectedValue(new Error("synthetic outage"));
+
+    const response = await GET(request());
+
+    expect(response.status).toBe(503);
+  });
+
+  it("does not disclose private event references", async () => {
+    const response = await GET(request());
+    const body = await response.text();
+
+    expect(response.status).toBe(200);
+    expect(body).not.toContain("a".repeat(64));
+    expect(body).not.toContain("b".repeat(64));
+    expect(body).not.toContain("c".repeat(64));
+    expect(body).not.toContain("d".repeat(64));
+    expect(body).not.toContain("e".repeat(64));
   });
 });
