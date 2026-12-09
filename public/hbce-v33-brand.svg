@@ -1,26 +1,49 @@
 <svg xmlns="http://www.w3.org/2000/svg"
 viewBox="0 0 640 580"
-role="img" aria-label="Hermeticum corporate mark">
-<path fill="#C5CED8"
+role="img" aria-label="Hermeticum BCE">
+
+<defs>
+<linearGradient id="ice" x2="100%" y2="100%">
+<stop offset="0%" stop-color="#F0FCFF"/>
+<stop offset="50%" stop-color="#719FCB"/>
+<stop offset="100%" stop-color="#CCFAFF"/>
+</linearGradient>
+
+<linearGradient id="blue" x2="70%" y2="100%">
+<stop offset="0%" stop-color="#00F5FF"/>
+<stop offset="50%" stop-color="#008BFF"/>
+<stop offset="100%" stop-color="#0039FF"/>
+</linearGradient>
+
+<filter id="glow" x="-35%" y="-35%"
+width="170%" height="170%">
+<feGaussianBlur stdDeviation="11"/>
+</filter>
+
+<path id="h1"
 d="M406 26 L600 138 L600 418 L406 530
 L156 386 L156 170 L250 116 L312 152
 L216 208 L216 352 L406 462 L540 384
 L540 172 L406 94 L396 100 L334 64 Z"/>
-<path fill="#214C6A"
+
+<path id="h2"
 d="M234 26 L486 172 L486 386 L392 440
 L330 404 L426 348 L426 206 L234 94
 L100 172 L100 384 L234 462 L246 456
 L308 492 L234 534 L40 422 L40 138 Z"/>
-<polygon fill="#102F48"
-stroke="#EDF7FF" stroke-width="8"
-points="320,160 430,224 430,352
-320,416 210,352 210,224"/>
-<ellipse cx="320" cy="288"
-rx="66" ry="55"
-fill="none" stroke="#FFFFFF"
-stroke-width="15"/>
-<path d="M320 209 V367 M295 209 H345
-M295 367 H345"
-fill="none" stroke="#FFFFFF"
-stroke-width="15"/>
+</defs>
+
+<g filter="url(#glow)" fill="none"
+stroke-width="19" opacity=".85">
+<use href="#h1" stroke="#B5F8FF"/>
+<use href="#h2" stroke="#00DFFF"/>
+</g>
+
+<use href="#h1" fill="url(#ice)"
+stroke="#D6F9FF" stroke-width="5"
+stroke-linejoin="round"/>
+
+<use href="#h2" fill="url(#blue)"
+stroke="#00F5FF" stroke-width="5"
+stroke-linejoin="round"/>
 </svg>
