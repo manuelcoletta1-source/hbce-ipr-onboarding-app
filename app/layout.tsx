@@ -97,7 +97,7 @@ export default function RootLayout({
                 <span className="hbce-brand__sigil" aria-hidden="true">🜏</span>
                 <span className="hbce-brand__copy">
                   <span className="hbce-brand__title">HERMETICUM B.C.E.</span>
-                  <span className="hbce-brand__subtitle">IPR · {APP_NAME}</span>
+                  <span className="hbce-brand__subtitle">PLATFORM V3.3 · IPR IDENTITY</span>
                 </span>
               </Link>
 
@@ -107,6 +107,12 @@ export default function RootLayout({
                     {item.label}
                   </Link>
                 ))}
+                <a
+                  className="hbce-command-return"
+                  href="https://manuelcoletta1-source.github.io/hermeticum-bce-platform/platform-v3/dashboard/"
+                >
+                  Command Center
+                </a>
               </nav>
             </div>
           </header>
