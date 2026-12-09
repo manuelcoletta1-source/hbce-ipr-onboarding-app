@@ -331,8 +331,7 @@ export function OnboardingStartClient() {
             }}
             type="checkbox"
           />{" "}
-          I accept the operational onboarding
-          terms.
+          Accetto le condizioni della registrazione operativa.
         </label>
       </div>
 
@@ -349,8 +348,7 @@ export function OnboardingStartClient() {
             }}
             type="checkbox"
           />{" "}
-          I accept the privacy boundary for
-          the onboarding start operation.
+          Accetto le condizioni di trattamento relative all'avvio della registrazione.
         </label>
       </div>
 
@@ -360,13 +358,11 @@ export function OnboardingStartClient() {
           role="status"
         >
           <p className="hbce-kicker">
-            Start not completed
+            Registrazione non avviata
           </p>
 
           <p>
-            The onboarding session was not
-            confirmed. No JOKER-C2 access has
-            been granted.
+            La sessione non è stata confermata. Nessun accesso a JOKER-C2 è stato autorizzato.
           </p>
 
           <p className="hbce-mono">
@@ -385,7 +381,7 @@ export function OnboardingStartClient() {
             }
             type="button"
           >
-            Start a new attempt
+            Avvia un nuovo tentativo
           </button>
         </div>
       ) : null}
@@ -397,8 +393,8 @@ export function OnboardingStartClient() {
           type="submit"
         >
           {pending
-            ? "Starting onboarding…"
-            : "Start onboarding"}
+            ? "Avvio in corso…"
+            : "Avvia registrazione IPR"}
         </button>
       </div>
     </form>

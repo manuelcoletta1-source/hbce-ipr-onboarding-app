@@ -1261,3 +1261,16 @@ body {
     outline: 2px solid #00f5ff;
     outline-offset: 3px;
 }
+
+
+/* HBCE DARK NEON CONTRAST R2 */
+
+.hbce-btn.hbce-btn--primary:not(:disabled) {
+    background: var(--hbce-accent);
+    color: #020305;
+}
+
+.hbce-btn.hbce-btn--primary:hover:not(:disabled) {
+    background: var(--hbce-accent-2);
+    color: #020305;
+}

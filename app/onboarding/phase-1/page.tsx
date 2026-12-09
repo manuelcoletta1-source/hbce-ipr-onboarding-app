@@ -8,6 +8,7 @@ import {
 } from "@/lib/server/onboarding-session-cookie";
 
 import Phase1Client from "./Phase1Client";
+import IprV4ContactStatus from "@/components/IprV4ContactStatus";
 
 export default async function Phase1Page() {
 
@@ -46,6 +47,8 @@ export default async function Phase1Page() {
           >
             Avvio sessione IPR
           </Link>
+
+          <IprV4ContactStatus />
 
         </section>
       </div>
