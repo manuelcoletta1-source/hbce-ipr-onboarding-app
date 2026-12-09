@@ -25,7 +25,7 @@ export default async function IprV4Page() {
   if (!isValidOnboardingSessionCookieToken(
     sessionCookie?.value
   )) {
-    redirect("/onboarding/start");
+    redirect("/onboarding/start?profile=v4");
   }
 
   return (
@@ -58,8 +58,10 @@ export default async function IprV4Page() {
           <h2>Sessione corrente</h2>
 
           <p>
-            Per la verifica dei recapiti usa
-            la procedura di registrazione esistente.
+            Controlla lo stato IPR per iniziare
+            la verifica minima dei recapiti.
+            Se la sessione non è più disponibile,
+            avviane una nuova.
           </p>
 
           <div className="hbce-actions">
@@ -72,7 +74,7 @@ export default async function IprV4Page() {
 
             <Link
               className="hbce-btn"
-              href="/onboarding/start"
+              href="/onboarding/start?profile=v4"
             >
               Avvio sessione
             </Link>

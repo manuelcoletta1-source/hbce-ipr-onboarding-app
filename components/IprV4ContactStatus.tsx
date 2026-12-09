@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import IprV4ContactIntake from "@/components/IprV4ContactIntake";
 
 import {
   classifyIprV4ContactView,
@@ -151,6 +152,11 @@ export default function IprV4ContactStatus() {
         </p>
 
         <div className="hbce-divider" />
+
+        {!pending &&
+          result === "NOT_CONFIRMED" ? (
+            <IprV4ContactIntake />
+          ) : null}
 
         {workflow.gates.map(gate => (
           <div

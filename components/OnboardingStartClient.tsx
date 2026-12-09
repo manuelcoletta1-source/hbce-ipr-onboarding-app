@@ -98,7 +98,15 @@ async function readErrorCode(
   return "START_REQUEST_FAILED";
 }
 
-export function OnboardingStartClient() {
+import type {
+  IprStartDestination
+} from "@/lib/ipr-v4-contact-intake";
+
+export function OnboardingStartClient({
+  destination = "/onboarding/phase-1"
+}: {
+  destination?: IprStartDestination;
+} = {}) {
   const router =
     useRouter();
 
@@ -278,7 +286,9 @@ export function OnboardingStartClient() {
         null;
 
       router.push(
-        "/onboarding/phase-1"
+        destination === "/onboarding/v4"
+          ? "/onboarding/v4"
+          : "/onboarding/phase-1"
       );
     } catch {
       setErrorCode(

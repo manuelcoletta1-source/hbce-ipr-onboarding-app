@@ -8,7 +8,25 @@ import {
   OnboardingStartClient
 } from "@/components/OnboardingStartClient";
 
-export default function OnboardingStartPage() {
+import {
+  getIprStartDestination
+} from "@/lib/ipr-v4-contact-intake";
+
+export default async function OnboardingStartPage({
+  searchParams
+}: {
+  searchParams: Promise<{
+    profile?: string | string[];
+  }>;
+}) {
+  const params = await searchParams;
+
+  const destination =
+    getIprStartDestination(params.profile);
+
+  const candidateV4 =
+    destination === "/onboarding/v4";
+
   return (
     <div className="hbce-container">
       <section className="hbce-hero">
@@ -48,7 +66,29 @@ export default function OnboardingStartPage() {
             </Link>.
           </p>
 
-          <OnboardingStartClient />
+          {candidateV4 ? (
+            <p className="hbce-small">
+              Percorso V4 candidato.
+              Verifica minima dei recapiti.
+              Nessun certificato viene emesso.
+            </p>
+          ) : null}
+
+          <OnboardingStartClient
+            destination={destination}
+          />
+
+          <p className="hbce-small">
+            {candidateV4 ? (
+              <Link href="/onboarding/start">
+                Torna al percorso V3
+              </Link>
+            ) : (
+              <Link href="/onboarding/start?profile=v4">
+                Avvia percorso IPR V4 candidato
+              </Link>
+            )}
+          </p>
 
           <div className="hbce-divider" />
 
