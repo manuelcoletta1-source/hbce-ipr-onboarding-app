@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { getIprV4ProfileManifest } from "@/lib/ipr-v4-profile";
 
 import {
   APP_DESCRIPTION,
@@ -47,6 +48,7 @@ export async function GET() {
       description: APP_DESCRIPTION,
       organization: ORG_NAME,
       mode: "mvp",
+      candidate_ipr_v4: getIprV4ProfileManifest(),
       operational_rule: CORE_PRODUCT_RULE,
       production_identity_verification: false,
       official_identity_issuance: false,
