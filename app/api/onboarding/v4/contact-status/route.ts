@@ -26,6 +26,8 @@ import {
 
 import { readIprV4ContactEvidence } from "@/lib/server/ipr-v4-contact-evidence";
 
+import { buildIprV4ContactSource } from "@/lib/server/ipr-v4-contact-source";
+
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
@@ -81,6 +83,20 @@ export async function GET(request: NextRequest) {
     if (!evidence) {
       return denied(503);
     }
+
+    const source =
+      buildIprV4ContactSource(
+        authority,
+        evidence
+      );
+
+    if (!source) {
+      return denied(503);
+    }
+
+    // Source remains server-side.
+    // Custody and CCL issuance are pending.
+
 
 
     return NextResponse.json(

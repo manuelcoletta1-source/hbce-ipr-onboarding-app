@@ -53,6 +53,19 @@ describe("IPR V4 persistent contact evidence", () => {
     expect(typeof statement).toBe("string");
 
     expect(statement)
+      .toContain("HBCE_SESSION_EVENT_HASH_V1");
+
+    expect(statement)
+      .toContain("prev.event_seq = x.event_seq - 1");
+
+    expect(statement)
+      .toContain("x.event_payload_sha256");
+
+    expect(statement)
+      .toContain("r.previous_event_hash = c.event_hash");
+
+
+    expect(statement)
       .toContain("hbce_onboarding_sessions");
 
     expect(statement)

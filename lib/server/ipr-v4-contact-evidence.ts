@@ -73,6 +73,67 @@ WHERE s.session_id = $1
   AND f.event_seq < c.event_seq
   AND c.event_seq < r.event_seq
 
+  AND r.event_seq = c.event_seq + 1
+  AND r.previous_event_hash = c.event_hash
+
+  AND c.occurred_at = s.issued_at
+  AND r.occurred_at = s.issued_at
+  AND g.occurred_at = s.issued_at
+
+  AND NOT EXISTS (
+    SELECT 1
+    FROM hbce_onboarding_session_events AS x
+
+    LEFT JOIN hbce_onboarding_session_events AS prev
+      ON prev.session_id = x.session_id
+      AND prev.event_seq = x.event_seq - 1
+
+    WHERE x.session_id IN (
+      s.session_id,
+      p.session_id
+    )
+    AND (
+      (
+        x.event_seq = 0
+        AND (
+          x.previous_event_hash IS NOT NULL
+          OR x.event_type <> 'SESSION_CREATED'
+        )
+      )
+      OR
+      (
+        x.event_seq > 0
+        AND (
+          prev.event_hash IS NULL
+          OR x.previous_event_hash
+             IS DISTINCT FROM prev.event_hash
+          OR x.event_type = 'SESSION_CREATED'
+        )
+      )
+      OR
+      x.event_hash IS DISTINCT FROM
+        encode(
+          sha256(
+            convert_to(
+              'HBCE_SESSION_EVENT_HASH_V1'
+              || chr(10)
+              || x.event_seq::text
+              || chr(10)
+              || COALESCE(
+                x.previous_event_hash,
+                'GENESIS'
+              )
+              || chr(10)
+              || x.event_payload_sha256,
+              'UTF8'
+            )
+          ),
+          'hex'
+        )
+    )
+  )
+
+
   AND e.occurred_at <= c.occurred_at
   AND f.occurred_at <= c.occurred_at
   AND c.occurred_at <= r.occurred_at
