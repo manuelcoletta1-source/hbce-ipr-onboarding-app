@@ -334,3 +334,39 @@ describe("IPR V4 evidence boundary", () => {
     expect(body).not.toContain("e".repeat(64));
   });
 });
+
+describe("IPR V4 server workflow projection", () => {
+  it("returns six gates after verified session evidence", async () => {
+    const response = await GET(request());
+    const body = await response.json();
+
+    expect(response.status).toBe(200);
+
+    expect(body.workflow.gates)
+      .toHaveLength(6);
+
+    expect(body.workflow.gates[0].status)
+      .toBe("CONTACT_CONFIRMED");
+
+    expect(body.workflow.gates[5].status)
+      .toBe("DENIED");
+
+    expect(
+      body.workflow.runtime_access_authorized
+    ).toBe(false);
+  });
+
+  it("does not confirm contact without a session", async () => {
+    const response = await GET(request(false));
+    const body = await response.json();
+
+    expect(response.status).toBe(401);
+
+    expect(body.workflow.gates[0].status)
+      .toBe("NOT_ESTABLISHED");
+
+    expect(
+      body.workflow.runtime_access_authorized
+    ).toBe(false);
+  });
+});

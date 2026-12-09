@@ -28,6 +28,8 @@ import { readIprV4ContactEvidence } from "@/lib/server/ipr-v4-contact-evidence";
 
 import { buildIprV4ContactSource } from "@/lib/server/ipr-v4-contact-source";
 
+import { getIprV4Workflow } from "@/lib/ipr-v4-workflow";
+
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
@@ -44,6 +46,7 @@ function denied(status: number) {
       gate: 1,
       contact_status: "NOT_ESTABLISHED",
       decision: "HOLD",
+      workflow: getIprV4Workflow(false),
       certificate_issued: false,
       runtime_access_authorized: false
     },
@@ -112,7 +115,8 @@ export async function GET(request: NextRequest) {
         certificate_issued: false,
         profile_activated: false,
         runtime_access_authorized: false,
-        decision: "HOLD"
+        decision: "HOLD",
+        workflow: getIprV4Workflow(true)
       },
       { headers: HEADERS }
     );
