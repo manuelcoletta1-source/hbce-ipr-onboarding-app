@@ -1,3 +1,4 @@
+import CoreQualification from "./CoreQualification";
 import Link from "next/link";
 
 import { ROUTES } from "@/lib/constants";
@@ -75,6 +76,8 @@ export default function OnboardingPage() {
           </Link>
         </div>
       </section>
+
+      <CoreQualification />
 
       <section className="hbce-section">
         <div className="hbce-grid hbce-grid--2">

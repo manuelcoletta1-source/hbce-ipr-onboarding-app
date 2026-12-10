@@ -1,3 +1,4 @@
+import CoreQualification from "../../onboarding/CoreQualification";
 import Link from "next/link";
 
 export default function JokerC2AccessPage() {
@@ -69,6 +70,8 @@ export default function JokerC2AccessPage() {
             Verifica Gate 06 con CERT-05
           </Link>
         </p>
+
+        <CoreQualification />
 
         <p style={{ marginTop: 32 }}>
           RELEASE NOT GRANTED
