@@ -38,7 +38,7 @@ export const IPR_6GATE_DEFINITIONS = [
     requiredCertificate: "CERT-01",
     issuedCertificate: "CERT-02",
     code: "FISCAL_DOCUMENT",
-    route: "/onboarding/phase-2",
+    route: "/onboarding/fiscal",
     requires: [
       "FISCAL_FRONT",
       "FISCAL_BACK"
@@ -49,7 +49,7 @@ export const IPR_6GATE_DEFINITIONS = [
     requiredCertificate: "CERT-02",
     issuedCertificate: "CERT-03",
     code: "OFFICIAL_ID_DOCUMENT",
-    route: "/onboarding/phase-3",
+    route: "/onboarding/documents",
     requires: [
       "CIE_FRONT",
       "CIE_BACK"
@@ -90,7 +90,7 @@ export const IPR_6GATE_DEFINITIONS = [
     requiredCertificate: "CERT-05",
     issuedCertificate: "CERT-06",
     code: "JOKER_C2_ACCESS",
-    route: "/access/joker-c2",
+    route: "/onboarding/gate-06",
     requires: [
       "TRUSTED_SESSION",
       "CANONICAL_SUBJECT_BINDING",
