@@ -8,7 +8,7 @@ import {
 import { neon } from "@neondatabase/serverless";
 
 import {
-  verifyGateCertificate,
+  CERTIFICATE_PROFILE,
   type GateNumber,
   type SignedGateCertificate
 } from "./ipr-6gate-certificate-crypto";
@@ -16,6 +16,10 @@ import {
 import type {
   OnboardingSessionAuthority
 } from "./onboarding-session-authority";
+
+import {
+  verifyTrustedGateChain
+} from "./ipr-production-chain-trust";
 
 export function getGateIssuer() {
   const url = process.env.DATABASE_URL;
@@ -70,54 +74,114 @@ export async function requirePreviousGateCertificate(
 
   const issuer = getGateIssuer();
 
+  const expectedGate = (nextGate - 1) as GateNumber;
+
+  const validFrom =
+    process.env.HBCE_LAB_ISSUER_VALID_FROM;
+
+  const validUntil =
+    process.env.HBCE_LAB_ISSUER_VALID_UNTIL;
+
+  if (!validFrom || !validUntil) {
+    throw new Error("ISSUER_VALIDITY_REQUIRED");
+  }
+
   const rows = await issuer.sql.query(`
-    SELECT c.*
+    SELECT
+      c.certificate_id,
+      c.protocol_version,
+      c.onboarding_id,
+      c.subject_id,
+      c.gate_number,
+      c.issuer_key_id,
+      c.evidence_sha256,
+      c.payload_sha256,
+      c.previous_payload_sha256,
+      c.issuer_signature,
+      c.issued_at
     FROM hbce_ipr_v4_certificates c
     JOIN hbce_onboardings o
       ON o.onboarding_id = c.onboarding_id
       AND o.subject_id = c.subject_id
-    WHERE c.certificate_id = $1
-      AND c.onboarding_id = $2
-      AND c.subject_id = $3
-      AND c.gate_number = $4
+    WHERE c.onboarding_id = $1
+      AND c.subject_id = $2
+      AND c.gate_number <= $3
       AND o.revocation_state = 'clear'
       AND c.issued_at <= statement_timestamp()
+    ORDER BY c.gate_number
   `, [
-    p.certificateId,
     authority.onboardingId,
     authority.subjectId,
-    nextGate - 1
+    expectedGate
   ]);
 
-  const row = rows[0];
+  if (rows.length !== expectedGate) {
+    throw new Error("CERTIFICATE_CHAIN_INCOMPLETE");
+  }
+
+  const chain: SignedGateCertificate[] =
+    rows.map(row => {
+      if (
+        row.protocol_version !== CERTIFICATE_PROFILE
+      ) {
+        throw new Error("CERTIFICATE_PROTOCOL_INVALID");
+      }
+
+      return {
+        payload: {
+          protocol: CERTIFICATE_PROFILE,
+          certificateId: row.certificate_id,
+          issuerKeyId: row.issuer_key_id,
+          subjectId: row.subject_id,
+          onboardingId: row.onboarding_id,
+          gate: Number(row.gate_number) as GateNumber,
+          issuedAt: new Date(row.issued_at).toISOString(),
+          evidenceSha256: row.evidence_sha256,
+          previousPayloadSha256:
+            row.previous_payload_sha256
+        },
+        payloadSha256: row.payload_sha256,
+        signature: row.issuer_signature
+      };
+    });
+
+  const previous = chain.at(-1);
 
   if (
-    rows.length !== 1 ||
-    !row ||
-    row.issuer_key_id !== issuer.keyId ||
-    row.payload_sha256 !== certificate.payloadSha256 ||
-    row.issuer_signature !== certificate.signature ||
-    row.evidence_sha256 !== p.evidenceSha256 ||
-    row.previous_payload_sha256 !== p.previousPayloadSha256 ||
-    new Date(row.issued_at).toISOString() !== p.issuedAt
+    !previous ||
+    previous.payload.certificateId !== p.certificateId ||
+    previous.payloadSha256 !== certificate.payloadSha256 ||
+    previous.signature !== certificate.signature ||
+    previous.payload.issuerKeyId !== p.issuerKeyId ||
+    previous.payload.evidenceSha256 !== p.evidenceSha256 ||
+    previous.payload.previousPayloadSha256 !==
+      p.previousPayloadSha256 ||
+    previous.payload.issuedAt !== p.issuedAt ||
+    p.protocol !== CERTIFICATE_PROFILE
   ) {
     throw new Error("CERTIFICATE_REGISTRY_INVALID");
   }
 
-  if (!verifyGateCertificate(
-    certificate,
-    issuer.publicKey,
+  if (!verifyTrustedGateChain(
+    chain,
+    [{
+      keyId: issuer.keyId,
+      publicKey: issuer.publicKey,
+      environment: "LAB",
+      validFrom,
+      validUntil,
+      revoked: false
+    }],
     {
       subjectId: authority.subjectId,
       onboardingId: authority.onboardingId,
-      issuerKeyId: issuer.keyId,
-      gate: (nextGate - 1) as GateNumber,
-      previousPayloadSha256:
-        row.previous_payload_sha256
+      expectedGate,
+      environment: "LAB",
+      evaluatedAt: new Date().toISOString()
     }
   )) {
-    throw new Error("CERTIFICATE_SIGNATURE_INVALID");
+    throw new Error("CERTIFICATE_CHAIN_INVALID");
   }
 
-  return certificate;
+  return previous;
 }
