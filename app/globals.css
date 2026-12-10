@@ -1051,3 +1051,23 @@ body {
   background: #00E5FF;
   color: #04080E;
 }
+
+/* BCM 064 */
+.hbce-brand__sigil {
+  width: 58px;
+  height: 58px;
+  flex-shrink: 0;
+  background: url("/hbce-v33-brand.svg")
+    center / contain no-repeat;
+  border: 0;
+  box-shadow: none;
+}
+.hbce-brand__sigil::before {
+  content: none;
+}
+.hbce-joker-personal {
+  border-color: #A855F7;
+}
+.hbce-joker-personal h2 {
+  color: #A855F7;
+}

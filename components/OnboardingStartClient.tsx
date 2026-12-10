@@ -331,8 +331,7 @@ export function OnboardingStartClient() {
             }}
             type="checkbox"
           />{" "}
-          I accept the operational onboarding
-          terms.
+          Accetto le condizioni operative della registrazione.
         </label>
       </div>
 
@@ -349,8 +348,7 @@ export function OnboardingStartClient() {
             }}
             type="checkbox"
           />{" "}
-          I accept the privacy boundary for
-          the onboarding start operation.
+          Confermo di aver letto l'informativa privacy.
         </label>
       </div>
 
@@ -360,7 +358,7 @@ export function OnboardingStartClient() {
           role="status"
         >
           <p className="hbce-kicker">
-            Start not completed
+            Registrazione non completata
           </p>
 
           <p>
@@ -385,7 +383,7 @@ export function OnboardingStartClient() {
             }
             type="button"
           >
-            Start a new attempt
+            Avvia un nuovo tentativo
           </button>
         </div>
       ) : null}
@@ -397,8 +395,8 @@ export function OnboardingStartClient() {
           type="submit"
         >
           {pending
-            ? "Starting onboarding…"
-            : "Start onboarding"}
+            ? "Avvio registrazione…"
+            : "Inizia registrazione IPR"}
         </button>
       </div>
     </form>

@@ -91,7 +91,7 @@ export default function RootLayout({
                 href={ROUTES.home}
                 aria-label="Torna alla pagina iniziale IPR"
               >
-                <span className="hbce-brand__sigil" aria-hidden="true">🜏</span>
+                <span className="hbce-brand__sigil" aria-hidden="true" />
                 <span className="hbce-brand__copy">
                   <span className="hbce-brand__title">HERMETICUM B.C.E.</span>
                   <span className="hbce-brand__subtitle">PLATFORM V3.3 · IPR V4</span>
