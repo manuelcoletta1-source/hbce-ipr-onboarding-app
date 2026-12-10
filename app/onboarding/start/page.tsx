@@ -1,3 +1,4 @@
+import { redirect } from "next/navigation";
 import Link from "next/link";
 
 import {
@@ -20,6 +21,11 @@ export default async function OnboardingStartPage({
   }>;
 }) {
   const params = await searchParams;
+
+  if (params.profile !== "v4") {
+    redirect("/onboarding/start?profile=v4");
+  }
+
 
   const destination =
     getIprStartDestination(params.profile);
