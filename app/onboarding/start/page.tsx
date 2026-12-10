@@ -11,10 +11,6 @@ import {
 } from "@/components/OnboardingStartClient";
 
 import {
-  OnboardingStepper
-} from "@/components/OnboardingStepper";
-
-import {
   StatusBadge
 } from "@/components/StatusBadge";
 
@@ -63,7 +59,7 @@ export default function OnboardingStartPage() {
         </p>
 
         <h1 className="hbce-title">
-          Create the onboarding session.
+          Avvia la tua registrazione IPR.
         </h1>
 
         <p className="hbce-lead">
@@ -167,18 +163,6 @@ export default function OnboardingStartPage() {
               satisfied.
             </BoundaryNotice>
           </div>
-        </div>
-      </section>
-
-      <section className="hbce-section">
-        <div className="hbce-card">
-          <h2>
-            Current onboarding position
-          </h2>
-
-          <OnboardingStepper
-            currentStep="start"
-          />
         </div>
       </section>
 

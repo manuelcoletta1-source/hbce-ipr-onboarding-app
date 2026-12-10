@@ -50,7 +50,7 @@ export default function OnboardingPage() {
         </p>
 
         <h1 className="hbce-title">
-          IPR ONBOARDING · MATRIX-SIX
+          IPR PERSONAL V4 · MATRIX-SIX
         </h1>
 
         <p className="hbce-lead">
@@ -121,7 +121,7 @@ export default function OnboardingPage() {
           </p>
 
           <p>
-            Nessuna autorizzazione al runtime
+            VERSIONE CANDIDATA · HOLD. Nessuna autorizzazione al runtime
             viene concessa da questa pagina.
           </p>
         </div>

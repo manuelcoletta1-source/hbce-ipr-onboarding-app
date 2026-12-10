@@ -977,3 +977,77 @@ svg {
 .hbce-header {
   border-bottom-color: #323b41;
 }
+
+/* HBCE BCM-056 / CYBERPUNK NEON DARK */
+
+:root {
+  --hbce-bg: #04080E;
+  --hbce-bg-soft: #0B141D;
+  --hbce-panel: #101D27;
+  --hbce-panel-2: #14242F;
+  --hbce-panel-3: #1B303C;
+  --hbce-text: #D5FAFF;
+  --hbce-muted: #A0BFC8;
+  --hbce-muted-2: #8BA6B0;
+  --hbce-line: rgba(0,229,255,.20);
+  --hbce-line-2: rgba(0,229,255,.35);
+  --hbce-accent: #00E5FF;
+  --hbce-accent-2: #00E5FF;
+  --hbce-success: #00FF9D;
+  --hbce-warning: #FFD600;
+  --hbce-danger: #FF375F;
+  --hbce-cognitive: #A855F7;
+}
+
+body {
+  background:
+    radial-gradient(
+      circle at top left,
+      rgba(0,229,255,.10),
+      transparent 36rem
+    ),
+    #04080E;
+}
+
+.hbce-header {
+  background: rgba(4,8,14,.96);
+  border-bottom-color: #16454C;
+}
+
+.hbce-brand__title,
+.hbce-title {
+  color: #00E5FF;
+}
+
+.hbce-kicker {
+  color: #00E5FF;
+  border-color: #16454C;
+  background: rgba(0,229,255,.06);
+}
+
+.hbce-card,
+.hbce-card--soft {
+  background: #101D27;
+}
+
+.hbce-btn--primary {
+  background: #00E5FF;
+  color: #04080E;
+  border-color: #00E5FF;
+  font-weight: 700;
+}
+
+.hbce-btn--primary:hover {
+  background: #9CF5FF;
+  color: #04080E;
+}
+
+:focus-visible {
+  outline: 2px solid #00E5FF;
+  outline-offset: 3px;
+}
+
+::selection {
+  background: #00E5FF;
+  color: #04080E;
+}

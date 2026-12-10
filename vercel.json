@@ -5,5 +5,8 @@
   "devCommand": "npm run dev",
   "regions": [
     "fra1"
-  ]
+  ],
+  "git": {
+    "deploymentEnabled": false
+  }
 }
