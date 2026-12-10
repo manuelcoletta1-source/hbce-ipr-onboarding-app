@@ -13,10 +13,11 @@ vi.mock("@neondatabase/serverless", () => ({
   neon: vi.fn(() => ({}))
 }));
 
-import { generateKeyPairSync } from "node:crypto";
+import { createHash, generateKeyPairSync } from "node:crypto";
 
 import {
-  getGateIssuer
+  getGateIssuer,
+  getLabGateVerifier
 } from "../lib/server/ipr-6gate-predecessor";
 
 const keys = generateKeyPairSync("ed25519");
@@ -25,6 +26,18 @@ const pem = keys.privateKey.export({
   type: "pkcs8",
   format: "pem"
 }).toString();
+
+const publicPem = keys.publicKey.export({
+  type: "spki",
+  format: "pem"
+}).toString();
+
+const publicPin = createHash("sha256")
+  .update(keys.publicKey.export({
+    type: "spki",
+    format: "der"
+  }))
+  .digest("hex");
 
 describe("HBCE Issuer Authority Boundary", () => {
   beforeEach(() => {
@@ -35,6 +48,19 @@ describe("HBCE Issuer Authority Boundary", () => {
 
     vi.stubEnv("VERCEL_ENV", "preview");
     vi.stubEnv("HBCE_GATE01_PREVIEW", "1");
+
+    vi.stubEnv(
+      "HBCE_LAB_ISSUER_PUBLIC_KEY", publicPem
+    );
+
+    vi.stubEnv(
+      "HBCE_LAB_ISSUER_SPKI_SHA256", publicPin
+    );
+
+    vi.stubEnv(
+      "HBCE_LAB_ISSUER_STATUS", "ACTIVE"
+    );
+
 
     vi.stubEnv(
       "DATABASE_URL",
@@ -161,5 +187,66 @@ describe("HBCE Issuer Authority Boundary", () => {
 
     expect(() => getGateIssuer())
       .toThrow("ISSUER_KEY_INVALID");
+  });
+
+  it("verifies trust without private signing material", () => {
+    vi.stubEnv("HBCE_GATE01_SIGNING_KEY", "");
+
+    const verifier = getLabGateVerifier();
+
+    expect(verifier.fingerprint).toBe(publicPin);
+    expect(verifier).not.toHaveProperty("privateKey");
+  });
+
+  it("denies missing independent public trust", () => {
+    vi.stubEnv("HBCE_LAB_ISSUER_PUBLIC_KEY", "");
+
+    expect(() => getLabGateVerifier())
+      .toThrow("ISSUER_PUBLIC_TRUST_REQUIRED");
+  });
+
+  it("denies a modified public trust fingerprint", () => {
+    vi.stubEnv(
+      "HBCE_LAB_ISSUER_SPKI_SHA256", "0".repeat(64)
+    );
+
+    expect(() => getLabGateVerifier())
+      .toThrow("ISSUER_TRUST_PIN_MISMATCH");
+  });
+
+  it("denies revoked issuer status", () => {
+    vi.stubEnv("HBCE_LAB_ISSUER_STATUS", "REVOKED");
+
+    expect(() => getLabGateVerifier())
+      .toThrow("ISSUER_STATUS_DENIED");
+  });
+
+  it("denies private material as public trust", () => {
+    vi.stubEnv("HBCE_LAB_ISSUER_PUBLIC_KEY", pem);
+
+    expect(() => getLabGateVerifier())
+      .toThrow("ISSUER_PUBLIC_TRUST_REQUIRED");
+  });
+
+  it("denies signing keys outside pinned trust", () => {
+    const foreign = generateKeyPairSync("ed25519");
+
+    vi.stubEnv(
+      "HBCE_GATE01_SIGNING_KEY",
+      foreign.privateKey.export({
+        type: "pkcs8",
+        format: "pem"
+      }).toString()
+    );
+
+    expect(() => getGateIssuer())
+      .toThrow("ISSUER_SIGNING_KEY_MISMATCH");
+  });
+
+  it("denies lab verifier in production", () => {
+    vi.stubEnv("VERCEL_ENV", "production");
+
+    expect(() => getLabGateVerifier())
+      .toThrow("ISSUER_NOT_AUTHORIZED");
   });
 });

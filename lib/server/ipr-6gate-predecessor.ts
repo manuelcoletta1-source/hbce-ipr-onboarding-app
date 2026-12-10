@@ -1,6 +1,7 @@
 import "server-only";
 
 import {
+  createHash,
   createPrivateKey,
   createPublicKey
 } from "node:crypto";
@@ -21,29 +22,16 @@ import {
   verifyTrustedGateChain
 } from "./ipr-production-chain-trust";
 
-export function getGateIssuer() {
+export function getLabGateVerifier() {
   const url = process.env.DATABASE_URL;
-  const pem = process.env.HBCE_GATE01_SIGNING_KEY;
 
   if (
     process.env.HBCE_GATE01_PREVIEW !== "1" ||
     process.env.VERCEL_ENV === "production" ||
     !url ||
-    url !== process.env.HBCE_GATE01_LAB_DATABASE_URL ||
-    !pem
+    url !== process.env.HBCE_GATE01_LAB_DATABASE_URL
   ) {
     throw new Error("ISSUER_NOT_AUTHORIZED");
-  }
-
-  const privateKey = createPrivateKey(
-    pem.replace(/\\n/g, "\n")
-  );
-
-  if (
-    privateKey.type !== "private" ||
-    privateKey.asymmetricKeyType !== "ed25519"
-  ) {
-    throw new Error("ISSUER_KEY_INVALID");
   }
 
   const validFrom =
@@ -70,13 +58,91 @@ export function getGateIssuer() {
     throw new Error("ISSUER_VALIDITY_DENIED");
   }
 
+  if (
+    process.env.HBCE_LAB_ISSUER_STATUS !== "ACTIVE"
+  ) {
+    throw new Error("ISSUER_STATUS_DENIED");
+  }
+
+  const pem =
+    process.env.HBCE_LAB_ISSUER_PUBLIC_KEY
+      ?.replace(/\\n/g, "\n").trim();
+
+  const expectedPin =
+    process.env.HBCE_LAB_ISSUER_SPKI_SHA256;
+
+  if (
+    !pem ||
+    !/^-----BEGIN PUBLIC KEY-----\n[A-Za-z0-9+/=\n]+\n-----END PUBLIC KEY-----$/.test(pem) ||
+    !expectedPin ||
+    !/^[0-9a-f]{64}$/.test(expectedPin)
+  ) {
+    throw new Error("ISSUER_PUBLIC_TRUST_REQUIRED");
+  }
+
+  const publicKey = createPublicKey(pem);
+
+  if (publicKey.asymmetricKeyType !== "ed25519") {
+    throw new Error("ISSUER_KEY_INVALID");
+  }
+
+  const spki = publicKey.export({
+    type: "spki",
+    format: "der"
+  });
+
+  const fingerprint = createHash("sha256")
+    .update(spki)
+    .digest("hex");
+
+  if (fingerprint !== expectedPin) {
+    throw new Error("ISSUER_TRUST_PIN_MISMATCH");
+  }
+
   return {
     sql: neon(url),
-    privateKey,
-    publicKey: createPublicKey(privateKey),
+    publicKey,
+    fingerprint,
     keyId: "HBCE-V4-PREVIEW-ISSUER-01",
     validFrom,
     validUntil
+  };
+}
+
+export function getGateIssuer() {
+  const trusted = getLabGateVerifier();
+
+  const pem = process.env.HBCE_GATE01_SIGNING_KEY;
+
+  if (!pem) {
+    throw new Error("ISSUER_NOT_AUTHORIZED");
+  }
+
+  const privateKey = createPrivateKey(
+    pem.replace(/\\n/g, "\n")
+  );
+
+  if (
+    privateKey.type !== "private" ||
+    privateKey.asymmetricKeyType !== "ed25519"
+  ) {
+    throw new Error("ISSUER_KEY_INVALID");
+  }
+
+  const actualPin = createHash("sha256")
+    .update(createPublicKey(privateKey).export({
+      type: "spki",
+      format: "der"
+    }))
+    .digest("hex");
+
+  if (actualPin !== trusted.fingerprint) {
+    throw new Error("ISSUER_SIGNING_KEY_MISMATCH");
+  }
+
+  return {
+    ...trusted,
+    privateKey
   };
 }
 
@@ -105,7 +171,7 @@ export async function requirePreviousGateCertificate(
     throw new Error("CERTIFICATE_BINDING_INVALID");
   }
 
-  const issuer = getGateIssuer();
+  const issuer = getLabGateVerifier();
 
   const expectedGate = (nextGate - 1) as GateNumber;
 
