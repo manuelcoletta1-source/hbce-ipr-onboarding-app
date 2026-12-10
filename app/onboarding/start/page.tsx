@@ -85,15 +85,9 @@ export default async function OnboardingStartPage({
           />
 
           <p className="hbce-small">
-            {candidateV4 ? (
-              <Link href="/onboarding/start">
-                Torna al percorso V3
-              </Link>
-            ) : (
-              <Link href="/onboarding/start?profile=v4">
-                Avvia percorso IPR V4 candidato
-              </Link>
-            )}
+            <Link href="/onboarding/v4">
+              Riprendi la sessione IPR V4
+            </Link>
           </p>
 
           <div className="hbce-divider" />

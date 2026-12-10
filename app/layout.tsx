@@ -6,7 +6,6 @@ import {
   APP_DESCRIPTION,
   APP_NAME,
   CANONICAL_TRADEMARK,
-  JOKER_C2_GATEWAY_URL,
   ORG_NAME,
   ROUTES
 } from "@/lib/constants";
@@ -72,9 +71,7 @@ export const viewport: Viewport = {
 
 const navItems = [
   { href: ROUTES.onboardingStart, label: "Avvia IPR" },
-  { href: ROUTES.onboarding, label: "Continua" },
-  { href: ROUTES.iprCard, label: "Carta IPR" },
-  { href: ROUTES.certificate, label: "Certificato" },
+  { href: "/onboarding/v4", label: "Continua IPR" },
   { href: ROUTES.jokerC2Access, label: "JOKER-C2" }
 ] as const;
 
@@ -97,7 +94,7 @@ export default function RootLayout({
                 <span className="hbce-brand__sigil" aria-hidden="true" />
                 <span className="hbce-brand__copy">
                   <span className="hbce-brand__title">HERMETICUM B.C.E.</span>
-                  <span className="hbce-brand__subtitle">PLATFORM V3.3 · IPR IDENTITY</span>
+                  <span className="hbce-brand__subtitle">PLATFORM V3.3 · IPR V4 CANDIDATE</span>
                 </span>
               </Link>
 
@@ -125,8 +122,7 @@ export default function RootLayout({
                 <strong>{ORG_NAME}</strong>
                 <div className="hbce-small">{CANONICAL_TRADEMARK}</div>
                 <div className="hbce-small">
-                  Catena dei certificati HBCE-IPR · Carta IPR ·
-                  Certificato operativo · Accesso JOKER-C2
+                  IPR V4 · Sei gate · Accesso governato
                 </div>
               </div>
 
@@ -134,13 +130,9 @@ export default function RootLayout({
                 <Link href={ROUTES.legal}>Limiti legali</Link>
                 <Link href={ROUTES.privacy}>Privacy</Link>
                 <Link href={ROUTES.security}>Sicurezza</Link>
-                <a
-                  href={JOKER_C2_GATEWAY_URL}
-                  rel="noopener noreferrer"
-                  target="_blank"
-                >
-                  JOKER-C2 Runtime
-                </a>
+                <Link href={ROUTES.jokerC2Access}>
+                  Accesso JOKER-C2
+                </Link>
               </div>
             </div>
           </footer>

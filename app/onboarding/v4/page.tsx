@@ -233,13 +233,6 @@ export default async function IprV4Page() {
           <div className="hbce-actions">
             <Link
               className="hbce-btn"
-              href="/onboarding/phase-1"
-            >
-              Torna alla registrazione
-            </Link>
-
-            <Link
-              className="hbce-btn"
               href="/onboarding/start?profile=v4"
             >
               Avvio sessione
