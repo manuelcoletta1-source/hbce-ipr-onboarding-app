@@ -10,7 +10,7 @@ import {
 } from "node:crypto";
 
 import {
-  getGateIssuer
+  getLabGateVerifier
 } from "@/lib/server/ipr-6gate-predecessor";
 
 import {
@@ -71,7 +71,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const issuer = getGateIssuer();
+    const issuer = getLabGateVerifier();
 
     if (
       !req.headers.get("content-type")
@@ -211,6 +211,15 @@ export async function POST(req: NextRequest) {
     if (result.length !== 1) {
       return reply(
         "IOSPACE_CONSUMPTION_DENIED", 409
+      );
+    }
+
+    if (
+      result[0]?.handoff_id !== p.handoffId ||
+      result[0]?.consumption_id !== consumptionId
+    ) {
+      return reply(
+        "IOSPACE_CONSUMPTION_UNCONFIRMED", 503
       );
     }
 
