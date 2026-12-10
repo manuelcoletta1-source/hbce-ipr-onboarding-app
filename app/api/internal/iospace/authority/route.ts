@@ -9,7 +9,7 @@ import {
 } from "node:crypto";
 
 import {
-  getGateIssuer
+  getLabGateVerifier
 } from "@/lib/server/ipr-6gate-predecessor";
 
 export const runtime = "nodejs";
@@ -62,7 +62,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const issuer = getGateIssuer();
+    const issuer = getLabGateVerifier();
 
     if (
       !req.headers.get("content-type")
