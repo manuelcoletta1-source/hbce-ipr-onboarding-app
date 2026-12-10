@@ -1,12 +1,8 @@
 import "server-only";
 
-import {
-  createPrivateKey,
-  createPublicKey,
-  randomUUID
-} from "node:crypto";
+import { randomUUID } from "node:crypto";
 
-import { neon } from "@neondatabase/serverless";
+import { getGateIssuer } from "./ipr-6gate-predecessor";
 
 import {
   issueGate01Certificate
@@ -29,49 +25,31 @@ export async function issueGate01WithNeon(
   authority: OnboardingSessionAuthority,
   input: unknown
 ) {
-  const databaseUrl = process.env.DATABASE_URL;
+  const issuer = getGateIssuer();
 
-  if (
-    process.env.HBCE_GATE01_PREVIEW !== "1" ||
-    process.env.VERCEL_ENV === "production" ||
-    !databaseUrl ||
-    databaseUrl !==
-      process.env.HBCE_GATE01_LAB_DATABASE_URL
-  ) {
-    throw new Error("GATE01_PREVIEW_NOT_AUTHORIZED");
-  }
-
-  const signingPem =
-    process.env.HBCE_GATE01_SIGNING_KEY;
+  const {
+    sql,
+    privateKey,
+    publicKey,
+    keyId: issuerKeyId
+  } = issuer;
 
   const custodyHex =
     process.env.HBCE_GATE01_CUSTODY_KEY;
 
   if (
-    !signingPem ||
     !custodyHex ||
     !/^[0-9a-f]{64}$/.test(custodyHex)
   ) {
-    throw new Error("GATE01_KEYS_UNAVAILABLE");
+    throw new Error("GATE01_CUSTODY_KEY_UNAVAILABLE");
   }
-
-  const privateKey = createPrivateKey(
-    signingPem.replace(/\\n/g, "\n")
-  );
-
-  const publicKey = createPublicKey(privateKey);
 
   const custodyKey = Buffer.from(
     custodyHex, "hex"
   );
 
-  const issuerKeyId =
-    "HBCE-V4-PREVIEW-ISSUER-01";
-
   const custodyKeyId =
     "HBCE-V4-PREVIEW-CUSTODY-01";
-
-  const sql = neon(databaseUrl);
 
   try {
     return await issueGate01Certificate(

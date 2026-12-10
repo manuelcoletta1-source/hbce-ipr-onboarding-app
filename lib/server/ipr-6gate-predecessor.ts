@@ -39,11 +39,44 @@ export function getGateIssuer() {
     pem.replace(/\\n/g, "\n")
   );
 
+  if (
+    privateKey.type !== "private" ||
+    privateKey.asymmetricKeyType !== "ed25519"
+  ) {
+    throw new Error("ISSUER_KEY_INVALID");
+  }
+
+  const validFrom =
+    process.env.HBCE_LAB_ISSUER_VALID_FROM;
+
+  const validUntil =
+    process.env.HBCE_LAB_ISSUER_VALID_UNTIL;
+
+  if (!validFrom || !validUntil) {
+    throw new Error("ISSUER_VALIDITY_REQUIRED");
+  }
+
+  const from = Date.parse(validFrom);
+  const until = Date.parse(validUntil);
+  const now = Date.now();
+
+  if (
+    !Number.isFinite(from) ||
+    !Number.isFinite(until) ||
+    from >= until ||
+    now < from ||
+    now >= until
+  ) {
+    throw new Error("ISSUER_VALIDITY_DENIED");
+  }
+
   return {
     sql: neon(url),
     privateKey,
     publicKey: createPublicKey(privateKey),
-    keyId: "HBCE-V4-PREVIEW-ISSUER-01"
+    keyId: "HBCE-V4-PREVIEW-ISSUER-01",
+    validFrom,
+    validUntil
   };
 }
 
@@ -76,15 +109,7 @@ export async function requirePreviousGateCertificate(
 
   const expectedGate = (nextGate - 1) as GateNumber;
 
-  const validFrom =
-    process.env.HBCE_LAB_ISSUER_VALID_FROM;
-
-  const validUntil =
-    process.env.HBCE_LAB_ISSUER_VALID_UNTIL;
-
-  if (!validFrom || !validUntil) {
-    throw new Error("ISSUER_VALIDITY_REQUIRED");
-  }
+  const { validFrom, validUntil } = issuer;
 
   const rows = await issuer.sql.query(`
     SELECT
