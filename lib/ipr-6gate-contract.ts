@@ -60,7 +60,7 @@ export const IPR_6GATE_DEFINITIONS = [
     requiredCertificate: "CERT-03",
     issuedCertificate: "CERT-04",
     code: "PHOTO3_CUSTODY",
-    route: "/onboarding/photo-video",
+    route: "/onboarding/photos",
     requires: [
       "PHOTO_FRONT",
       "PHOTO_LEFT",

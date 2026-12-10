@@ -263,7 +263,7 @@ export function IprDocumentGate({
           {certificate && gate === 3 && (
             <Link
               className="hbce-btn"
-              href="/onboarding/photo-video"
+              href="/onboarding/photos"
             >
               Continua al Gate 04
             </Link>

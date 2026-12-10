@@ -35,7 +35,7 @@ describe("IPR V4 customer route alignment", () => {
       "/onboarding/phase-1",
       "/onboarding/fiscal",
       "/onboarding/documents",
-      "/onboarding/photo-video",
+      "/onboarding/photos",
       "/onboarding/phase-5",
       "/onboarding/gate-06"
     ]);
