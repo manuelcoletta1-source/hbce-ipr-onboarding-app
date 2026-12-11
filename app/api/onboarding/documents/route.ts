@@ -7,6 +7,10 @@ import {
   handleDocumentGate
 } from "@/lib/server/ipr-document-http";
 
+import {
+  isV4CertificateChainEnabled
+} from "@/lib/server/ipr-production-gate01-authority";
+
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
@@ -26,7 +30,7 @@ export async function GET() {
 export async function POST(request?: NextRequest) {
   if (
     !request ||
-    process.env.HBCE_GATE01_PREVIEW !== "1"
+    !isV4CertificateChainEnabled()
   ) return GET();
 
   return handleDocumentGate(3, request);

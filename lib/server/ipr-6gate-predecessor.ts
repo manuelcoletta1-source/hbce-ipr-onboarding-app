@@ -22,6 +22,12 @@ import {
   verifyTrustedGateChain
 } from "./ipr-production-chain-trust";
 
+import {
+  isV4CertificateChainEnabled,
+  resolveProductionGateTrust,
+  resolveProductionGate01Authority
+} from "./ipr-production-gate01-authority";
+
 export function getLabGateVerifier() {
   const url = process.env.DATABASE_URL;
 
@@ -103,13 +109,53 @@ export function getLabGateVerifier() {
     sql: neon(url),
     publicKey,
     fingerprint,
+    environment: "LAB" as const,
     keyId: "HBCE-V4-PREVIEW-ISSUER-01",
     validFrom,
     validUntil
   };
 }
 
+export function getGateVerifier() {
+  if (process.env.VERCEL_ENV === "production") {
+    if (process.env.HBCE_GATE01_PREVIEW === "1") {
+      throw new Error("ISSUER_NOT_AUTHORIZED");
+    }
+
+    if (!isV4CertificateChainEnabled()) {
+      throw new Error("PRODUCTION_CHAIN_HOLD");
+    }
+
+    const trust = resolveProductionGateTrust();
+
+    return {
+      ...trust,
+      sql: neon(trust.databaseUrl)
+    };
+  }
+
+  return getLabGateVerifier();
+}
+
 export function getGateIssuer() {
+  if (process.env.VERCEL_ENV === "production") {
+    if (process.env.HBCE_GATE01_PREVIEW === "1") {
+      throw new Error("ISSUER_NOT_AUTHORIZED");
+    }
+
+    if (!isV4CertificateChainEnabled()) {
+      throw new Error("PRODUCTION_CHAIN_HOLD");
+    }
+
+    const authority =
+      resolveProductionGate01Authority();
+
+    return {
+      ...authority,
+      sql: neon(authority.databaseUrl)
+    };
+  }
+
   const trusted = getLabGateVerifier();
 
   const pem = process.env.HBCE_GATE01_SIGNING_KEY;
@@ -171,7 +217,7 @@ export async function requirePreviousGateCertificate(
     throw new Error("CERTIFICATE_BINDING_INVALID");
   }
 
-  const issuer = getLabGateVerifier();
+  const issuer = getGateVerifier();
 
   const expectedGate = (nextGate - 1) as GateNumber;
 
@@ -258,7 +304,7 @@ export async function requirePreviousGateCertificate(
     [{
       keyId: issuer.keyId,
       publicKey: issuer.publicKey,
-      environment: "LAB",
+      environment: issuer.environment,
       validFrom,
       validUntil,
       revoked: false
@@ -267,7 +313,7 @@ export async function requirePreviousGateCertificate(
       subjectId: authority.subjectId,
       onboardingId: authority.onboardingId,
       expectedGate,
-      environment: "LAB",
+      environment: issuer.environment,
       evaluatedAt: new Date().toISOString()
     }
   )) {

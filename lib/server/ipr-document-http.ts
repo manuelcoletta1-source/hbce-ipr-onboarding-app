@@ -30,6 +30,10 @@ import {
   acquireDocumentGate
 } from "./ipr-document-acquisition";
 
+import {
+  isV4CertificateChainEnabled
+} from "./ipr-production-gate01-authority";
+
 function reply(
   status: string,
   code: number,
@@ -55,8 +59,7 @@ export async function handleDocumentGate(
 ) {
   if (
     !request ||
-    process.env.HBCE_GATE01_PREVIEW !== "1" ||
-    process.env.VERCEL_ENV === "production"
+    !isV4CertificateChainEnabled()
   ) {
     return reply("DOCUMENT_GATE_DISABLED", 503);
   }

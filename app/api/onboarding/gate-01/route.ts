@@ -29,6 +29,7 @@ import {
 } from "@/lib/server/ipr-gate01-neon";
 
 import {
+  isV4CertificateChainEnabled,
   resolveProductionGate01Authority
 } from "@/lib/server/ipr-production-gate01-authority";
 
@@ -52,6 +53,12 @@ export async function POST(
 ) {
   try {
     if (process.env.VERCEL_ENV === "production") {
+      if (!isV4CertificateChainEnabled()) {
+        return reply({
+          status: "PRODUCTION_GATE01_HOLD"
+        }, 503);
+      }
+
       try {
         resolveProductionGate01Authority();
       } catch {

@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import { neon } from "@neondatabase/serverless";
 
 import {
+  isV4CertificateChainEnabled,
   resolveProductionGate01Authority
 } from "./ipr-production-gate01-authority";
 
@@ -30,6 +31,13 @@ export async function issueGate01WithNeon(
   authority: OnboardingSessionAuthority,
   input: unknown
 ) {
+  if (
+    process.env.VERCEL_ENV === "production" &&
+    !isV4CertificateChainEnabled()
+  ) {
+    throw new Error("PRODUCTION_CHAIN_HOLD");
+  }
+
   const production =
     process.env.VERCEL_ENV === "production"
       ? resolveProductionGate01Authority()

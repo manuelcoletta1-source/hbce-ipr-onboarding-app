@@ -6,7 +6,7 @@ import {
   createPublicKey
 } from "node:crypto";
 
-export function resolveProductionGate01Authority(
+export function resolveProductionGateTrust(
   env: NodeJS.ProcessEnv = process.env,
   now = Date.now()
 ) {
@@ -54,12 +54,6 @@ export function resolveProductionGate01Authority(
   const keyId =
     env.HBCE_V4_PRODUCTION_ISSUER_KEY_ID;
 
-  const custodyKeyId =
-    env.HBCE_V4_PRODUCTION_CUSTODY_KEY_ID;
-
-  const custodyKeyHex =
-    env.HBCE_V4_PRODUCTION_CUSTODY_KEY;
-
   const validFrom =
     env.HBCE_V4_PRODUCTION_ISSUER_VALID_FROM;
 
@@ -73,27 +67,17 @@ export function resolveProductionGate01Authority(
     env.HBCE_V4_PRODUCTION_ISSUER_PUBLIC_KEY
       ?.replace(/\\n/g, "\n").trim();
 
-  const signingPem =
-    env.HBCE_V4_PRODUCTION_SIGNING_KEY
-      ?.replace(/\\n/g, "\n").trim();
+
 
   if (
     env.HBCE_V4_PRODUCTION_ISSUER_STATUS !== "ACTIVE" ||
     !keyId ||
     !/^HBCE-V4-PRODUCTION-ISSUER-[A-Z0-9]{2,32}$/.test(keyId) ||
-    !custodyKeyId ||
-    !/^HBCE-V4-PRODUCTION-CUSTODY-[A-Z0-9]{2,32}$/.test(custodyKeyId) ||
-    !custodyKeyHex ||
-    !/^[0-9a-f]{64}$/.test(custodyKeyHex) ||
-    Object.is(
-      custodyKeyHex,
-      env.HBCE_GATE01_CUSTODY_KEY
-    ) ||
     !validFrom || !validUntil ||
     !expectedPin ||
     !/^[0-9a-f]{64}$/.test(expectedPin) ||
     expectedPin === env.HBCE_LAB_ISSUER_SPKI_SHA256 ||
-    !publicPem || !signingPem
+    !publicPem
   ) deny();
 
   const from = Date.parse(validFrom);
@@ -109,39 +93,105 @@ export function resolveProductionGate01Authority(
     new Date(until).toISOString() !== validUntil
   ) deny();
 
+
   try {
     const publicKey = createPublicKey(publicPem);
-    const privateKey = createPrivateKey(signingPem);
 
-    if (
-      publicKey.asymmetricKeyType !== "ed25519" ||
-      privateKey.asymmetricKeyType !== "ed25519"
-    ) deny();
+    if (publicKey.asymmetricKeyType !== "ed25519") {
+      deny();
+    }
 
-    const fingerprint = (key: typeof publicKey) =>
-      createHash("sha256").update(
-        key.export({
-          type: "spki",
-          format: "der"
-        })
-      ).digest("hex");
+    const fingerprint = createHash("sha256")
+      .update(publicKey.export({
+        type: "spki",
+        format: "der"
+      }))
+      .digest("hex");
 
-    if (
-      fingerprint(publicKey) !== expectedPin ||
-      fingerprint(createPublicKey(privateKey)) !== expectedPin
-    ) deny();
+    if (fingerprint !== expectedPin) deny();
 
     return {
       databaseUrl,
       publicKey,
-      privateKey,
-      fingerprint: expectedPin,
+      fingerprint,
       keyId,
-      custodyKeyId,
-      custodyKeyHex,
       validFrom,
       validUntil,
       environment: "PRODUCTION" as const
+    };
+
+  } catch {
+    return deny();
+  }
+}
+
+export function isV4CertificateChainEnabled(
+  env: NodeJS.ProcessEnv = process.env
+): boolean {
+  return env.VERCEL_ENV === "production"
+    ? env.HBCE_V4_PRODUCTION_CHAIN_ENABLED === "1" &&
+      env.HBCE_V4_PRODUCTION_GATE01_ENABLED === "1" &&
+      env.HBCE_GATE01_PREVIEW !== "1"
+    : env.HBCE_GATE01_PREVIEW === "1";
+}
+
+export function resolveProductionGate01Authority(
+  env: NodeJS.ProcessEnv = process.env,
+  now = Date.now()
+) {
+  function deny(): never {
+    throw new Error(
+      "PRODUCTION_GATE01_AUTHORITY_UNAVAILABLE"
+    );
+  }
+
+  const trust = resolveProductionGateTrust(env, now);
+
+  const custodyKeyId =
+    env.HBCE_V4_PRODUCTION_CUSTODY_KEY_ID;
+
+  const custodyKeyHex =
+    env.HBCE_V4_PRODUCTION_CUSTODY_KEY;
+
+  const signingPem =
+    env.HBCE_V4_PRODUCTION_SIGNING_KEY
+      ?.replace(/\\\\n/g, "\\n").trim();
+
+  if (
+    !custodyKeyId ||
+    !/^HBCE-V4-PRODUCTION-CUSTODY-[A-Z0-9]{2,32}$/.test(
+      custodyKeyId
+    ) ||
+    !custodyKeyHex ||
+    !/^[0-9a-f]{64}$/.test(custodyKeyHex) ||
+    Object.is(
+      custodyKeyHex,
+      env.HBCE_GATE01_CUSTODY_KEY
+    ) ||
+    !signingPem
+  ) deny();
+
+  try {
+    const privateKey = createPrivateKey(signingPem);
+
+    if (privateKey.asymmetricKeyType !== "ed25519") {
+      deny();
+    }
+
+    const pin = createHash("sha256")
+      .update(createPublicKey(privateKey).export({
+        type: "spki",
+        format: "der"
+      }))
+      .digest("hex");
+
+    if (pin !== trust.fingerprint) deny();
+
+    return {
+      ...trust,
+      privateKey,
+      custodyKeyId,
+      custodyKeyHex
     };
 
   } catch {

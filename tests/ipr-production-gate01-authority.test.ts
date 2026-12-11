@@ -8,6 +8,8 @@ import {
 } from "node:crypto";
 
 import {
+  isV4CertificateChainEnabled,
+  resolveProductionGateTrust,
   resolveProductionGate01Authority
 } from "../lib/server/ipr-production-gate01-authority";
 
@@ -88,5 +90,55 @@ describe("Production Gate 01 authority", () => {
     )).toThrow(
       "PRODUCTION_GATE01_AUTHORITY_UNAVAILABLE"
     );
+  });
+});
+
+describe("Production shared chain", () => {
+  it("verifies trust without private signing material", () => {
+    const publicOnly = {
+      ...env,
+      HBCE_V4_PRODUCTION_SIGNING_KEY: undefined,
+      HBCE_V4_PRODUCTION_CUSTODY_KEY: undefined
+    };
+
+    const trust = resolveProductionGateTrust(
+      publicOnly, now
+    );
+
+    expect(trust.environment).toBe("PRODUCTION");
+    expect(trust.fingerprint).toBe(pin);
+    expect(trust).not.toHaveProperty("privateKey");
+    expect(trust).not.toHaveProperty("custodyKeyHex");
+
+    expect(() => resolveProductionGate01Authority(
+      publicOnly, now
+    )).toThrow();
+  });
+
+  it("keeps the production chain disabled by default", () => {
+    expect(
+      isV4CertificateChainEnabled(env)
+    ).toBe(false);
+  });
+
+  it("requires both explicit production flags", () => {
+    const configured = {
+      ...env,
+      HBCE_V4_PRODUCTION_CHAIN_ENABLED: "1"
+    };
+
+    expect(
+      isV4CertificateChainEnabled(configured)
+    ).toBe(true);
+
+    expect(isV4CertificateChainEnabled({
+      ...configured,
+      HBCE_V4_PRODUCTION_GATE01_ENABLED: undefined
+    })).toBe(false);
+
+    expect(isV4CertificateChainEnabled({
+      ...configured,
+      HBCE_GATE01_PREVIEW: "1"
+    })).toBe(false);
   });
 });

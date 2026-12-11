@@ -1,6 +1,10 @@
 import "server-only";
 
 import {
+  resolveProductionGate01Authority
+} from "./ipr-production-gate01-authority";
+
+import {
   createCipheriv,
   createHash,
   randomBytes
@@ -16,7 +20,9 @@ export function sealDocumentDeclaration(
   }
 ) {
   const secret =
-    process.env.HBCE_GATE01_CUSTODY_KEY;
+    process.env.VERCEL_ENV === "production"
+      ? resolveProductionGate01Authority().custodyKeyHex
+      : process.env.HBCE_GATE01_CUSTODY_KEY;
 
   if (!secret || !/^[0-9a-f]{64}$/.test(secret)) {
     throw new Error("CUSTODY_KEY_REQUIRED");
@@ -27,7 +33,9 @@ export function sealDocumentDeclaration(
 
   const aad = JSON.stringify({
     profile: "HBCE-DOCUMENT-DECLARATION-v1",
-    keyId: "HBCE-V4-PREVIEW-CUSTODY-01",
+    keyId: process.env.VERCEL_ENV === "production"
+        ? resolveProductionGate01Authority().custodyKeyId
+        : "HBCE-V4-PREVIEW-CUSTODY-01",
     ...binding
   });
 

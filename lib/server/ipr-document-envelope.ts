@@ -1,6 +1,10 @@
 import "server-only";
 
 import {
+  resolveProductionGate01Authority
+} from "./ipr-production-gate01-authority";
+
+import {
   createCipheriv,
   createHash,
   randomBytes
@@ -17,7 +21,9 @@ export async function sealDocument(
     side: "FRONT" | "BACK";
   }
 ) {
-  const secret = process.env.HBCE_GATE01_CUSTODY_KEY;
+  const secret = process.env.VERCEL_ENV === "production"
+      ? resolveProductionGate01Authority().custodyKeyHex
+      : process.env.HBCE_GATE01_CUSTODY_KEY;
 
   if (!secret || !/^[0-9a-f]{64}$/.test(secret)) {
     throw new Error("CUSTODY_KEY_REQUIRED");
@@ -55,7 +61,9 @@ export async function sealDocument(
 
     const aad = Buffer.from(JSON.stringify({
       profile: "HBCE-DOCUMENT-AES256-GCM-v1",
-      keyId: "HBCE-V4-PREVIEW-CUSTODY-01",
+      keyId: process.env.VERCEL_ENV === "production"
+        ? resolveProductionGate01Authority().custodyKeyId
+        : "HBCE-V4-PREVIEW-CUSTODY-01",
       ...binding,
       mimeType: file.type
     }));

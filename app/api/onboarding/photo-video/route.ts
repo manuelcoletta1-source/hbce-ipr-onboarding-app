@@ -66,6 +66,10 @@ import type {
   SignedGateCertificate
 } from "@/lib/server/ipr-6gate-certificate-crypto";
 
+import {
+  isV4CertificateChainEnabled
+} from "@/lib/server/ipr-production-gate01-authority";
+
 export const runtime = "nodejs";
 
 const sessionRuntime =
@@ -297,7 +301,7 @@ export async function POST(
     const previous = form.get("certificate");
 
     if (
-      process.env.HBCE_GATE01_PREVIEW === "1"
+      isV4CertificateChainEnabled()
     ) {
       if (
         !(previous instanceof File) ||
