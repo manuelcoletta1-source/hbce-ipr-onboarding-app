@@ -1,0 +1,150 @@
+import "server-only";
+
+import {
+  createHash,
+  createPrivateKey,
+  createPublicKey
+} from "node:crypto";
+
+export function resolveProductionGate01Authority(
+  env: NodeJS.ProcessEnv = process.env,
+  now = Date.now()
+) {
+  function deny(): never {
+    throw new Error(
+      "PRODUCTION_GATE01_AUTHORITY_UNAVAILABLE"
+    );
+  }
+
+  if (
+    env.VERCEL_ENV !== "production" ||
+    env.HBCE_V4_PRODUCTION_GATE01_ENABLED !== "1" ||
+    env.HBCE_GATE01_PREVIEW === "1" ||
+    env.HBCE_APP_ORIGIN !==
+      "https://hbce-ipr-onboarding-app.vercel.app"
+  ) deny();
+
+  const databaseUrl = env.DATABASE_URL;
+  const host = env.HBCE_V4_PRODUCTION_DB_HOST;
+  const database = env.HBCE_V4_PRODUCTION_DB_NAME;
+
+  if (!databaseUrl || !host || !database) deny();
+
+  try {
+    const db = new URL(databaseUrl);
+
+    if (
+      !["postgres:", "postgresql:"].includes(db.protocol) ||
+      db.hostname !== host ||
+      db.pathname !== "/" + database ||
+      (db.port !== "" && db.port !== "5432") ||
+      db.hash !== "" ||
+      !db.username || !db.password ||
+      db.searchParams.getAll("sslmode").length !== 1 ||
+      !["require", "verify-full"].includes(
+        db.searchParams.get("sslmode") ?? ""
+      ) ||
+      databaseUrl === env.HBCE_GATE01_LAB_DATABASE_URL
+    ) deny();
+
+  } catch {
+    deny();
+  }
+
+  const keyId =
+    env.HBCE_V4_PRODUCTION_ISSUER_KEY_ID;
+
+  const custodyKeyId =
+    env.HBCE_V4_PRODUCTION_CUSTODY_KEY_ID;
+
+  const custodyKeyHex =
+    env.HBCE_V4_PRODUCTION_CUSTODY_KEY;
+
+  const validFrom =
+    env.HBCE_V4_PRODUCTION_ISSUER_VALID_FROM;
+
+  const validUntil =
+    env.HBCE_V4_PRODUCTION_ISSUER_VALID_UNTIL;
+
+  const expectedPin =
+    env.HBCE_V4_PRODUCTION_ISSUER_SPKI_SHA256;
+
+  const publicPem =
+    env.HBCE_V4_PRODUCTION_ISSUER_PUBLIC_KEY
+      ?.replace(/\\n/g, "\n").trim();
+
+  const signingPem =
+    env.HBCE_V4_PRODUCTION_SIGNING_KEY
+      ?.replace(/\\n/g, "\n").trim();
+
+  if (
+    env.HBCE_V4_PRODUCTION_ISSUER_STATUS !== "ACTIVE" ||
+    !keyId ||
+    !/^HBCE-V4-PRODUCTION-ISSUER-[A-Z0-9]{2,32}$/.test(keyId) ||
+    !custodyKeyId ||
+    !/^HBCE-V4-PRODUCTION-CUSTODY-[A-Z0-9]{2,32}$/.test(custodyKeyId) ||
+    !custodyKeyHex ||
+    !/^[0-9a-f]{64}$/.test(custodyKeyHex) ||
+    Object.is(
+      custodyKeyHex,
+      env.HBCE_GATE01_CUSTODY_KEY
+    ) ||
+    !validFrom || !validUntil ||
+    !expectedPin ||
+    !/^[0-9a-f]{64}$/.test(expectedPin) ||
+    expectedPin === env.HBCE_LAB_ISSUER_SPKI_SHA256 ||
+    !publicPem || !signingPem
+  ) deny();
+
+  const from = Date.parse(validFrom);
+  const until = Date.parse(validUntil);
+
+  if (
+    !Number.isFinite(now) ||
+    !Number.isFinite(from) ||
+    !Number.isFinite(until) ||
+    from >= until ||
+    now < from || now >= until ||
+    new Date(from).toISOString() !== validFrom ||
+    new Date(until).toISOString() !== validUntil
+  ) deny();
+
+  try {
+    const publicKey = createPublicKey(publicPem);
+    const privateKey = createPrivateKey(signingPem);
+
+    if (
+      publicKey.asymmetricKeyType !== "ed25519" ||
+      privateKey.asymmetricKeyType !== "ed25519"
+    ) deny();
+
+    const fingerprint = (key: typeof publicKey) =>
+      createHash("sha256").update(
+        key.export({
+          type: "spki",
+          format: "der"
+        })
+      ).digest("hex");
+
+    if (
+      fingerprint(publicKey) !== expectedPin ||
+      fingerprint(createPublicKey(privateKey)) !== expectedPin
+    ) deny();
+
+    return {
+      databaseUrl,
+      publicKey,
+      privateKey,
+      fingerprint: expectedPin,
+      keyId,
+      custodyKeyId,
+      custodyKeyHex,
+      validFrom,
+      validUntil,
+      environment: "PRODUCTION" as const
+    };
+
+  } catch {
+    return deny();
+  }
+}
