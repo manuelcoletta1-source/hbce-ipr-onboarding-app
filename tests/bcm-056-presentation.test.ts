@@ -29,6 +29,11 @@ describe("BCM 056 candidate presentation", () => {
     );
 
     expect(html).toContain("ACCESSO HOLD");
+    expect(html).toContain("BCM SHADOW");
+    expect(html).toContain("Copertura: N/D");
+    expect(html).toContain("P / F / U / N: N/D");
+    expect(html).toContain("Nessun punteggio");
+
     expect(html).toContain("RELEASE NOT GRANTED");
     expect(html).toContain("/onboarding/gate-06");
     expect(html).not.toContain("<input");

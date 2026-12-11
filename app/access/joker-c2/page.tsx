@@ -73,6 +73,48 @@ export default function JokerC2AccessPage() {
 
         <CoreQualification />
 
+        <section
+          id="bcm-shadow"
+          aria-label="Analisi conclusiva BCM"
+          style={{
+            border: "1px solid #A855F7",
+            borderRadius: 12,
+            padding: 20,
+            marginTop: 24
+          }}
+        >
+          <h2 style={{ color: "#A855F7" }}>
+            AURORA · BCM SHADOW
+          </h2>
+          <p>Analisi conclusiva del processo IPR</p>
+          <p>Modalità osservativa · Sola lettura</p>
+
+          {[
+            "UNEBDO",
+            "OPC",
+            "NEUROLOOP",
+            "METAEXCHANGE",
+            "CYBERGLOBAL",
+            "IOSPACE"
+          ].map(axis => (
+            <p key={axis}>
+              {axis} · <strong>N/D</strong>
+            </p>
+          ))}
+
+          <p>Copertura: N/D</p>
+          <p>P / F / U / N: N/D</p>
+          <p>
+            Inventario ed evidenze del processo
+            non ancora qualificati.
+          </p>
+          <p>
+            Nessun punteggio personale attribuito.
+            Nessuna autorità di accesso o rilascio.
+          </p>
+        </section>
+
+
         <p style={{ marginTop: 32 }}>
           RELEASE NOT GRANTED
         </p>
