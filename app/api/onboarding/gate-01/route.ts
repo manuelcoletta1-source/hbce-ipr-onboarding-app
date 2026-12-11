@@ -28,6 +28,10 @@ import {
   issueGate01WithNeon
 } from "@/lib/server/ipr-gate01-neon";
 
+import {
+  resolveProductionGate01Authority
+} from "@/lib/server/ipr-production-gate01-authority";
+
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
@@ -47,9 +51,16 @@ export async function POST(
   request: NextRequest
 ) {
   try {
-    if (
+    if (process.env.VERCEL_ENV === "production") {
+      try {
+        resolveProductionGate01Authority();
+      } catch {
+        return reply({
+          status: "PRODUCTION_GATE01_HOLD"
+        }, 503);
+      }
+    } else if (
       process.env.HBCE_GATE01_PREVIEW !== "1" ||
-      process.env.VERCEL_ENV === "production" ||
       !process.env.DATABASE_URL ||
       process.env.DATABASE_URL !==
         process.env.HBCE_GATE01_LAB_DATABASE_URL

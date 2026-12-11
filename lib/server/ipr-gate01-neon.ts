@@ -1,6 +1,11 @@
 import "server-only";
 
 import { randomUUID } from "node:crypto";
+import { neon } from "@neondatabase/serverless";
+
+import {
+  resolveProductionGate01Authority
+} from "./ipr-production-gate01-authority";
 
 import { getGateIssuer } from "./ipr-6gate-predecessor";
 
@@ -25,7 +30,17 @@ export async function issueGate01WithNeon(
   authority: OnboardingSessionAuthority,
   input: unknown
 ) {
-  const issuer = getGateIssuer();
+  const production =
+    process.env.VERCEL_ENV === "production"
+      ? resolveProductionGate01Authority()
+      : null;
+
+  const issuer = production
+    ? {
+        ...production,
+        sql: neon(production.databaseUrl)
+      }
+    : getGateIssuer();
 
   const {
     sql,
@@ -35,6 +50,7 @@ export async function issueGate01WithNeon(
   } = issuer;
 
   const custodyHex =
+    production?.custodyKeyHex ??
     process.env.HBCE_GATE01_CUSTODY_KEY;
 
   if (
@@ -49,6 +65,7 @@ export async function issueGate01WithNeon(
   );
 
   const custodyKeyId =
+    production?.custodyKeyId ??
     "HBCE-V4-PREVIEW-CUSTODY-01";
 
   try {
