@@ -21,6 +21,8 @@ export type Photo3UploadIntent = {
   readonly sha256: string;
   readonly mimeType: string;
   readonly sizeBytes: number;
+  readonly custodyKeyId?: string;
+  readonly originalMimeType?: string;
 };
 
 let defaultExecutor:
@@ -101,19 +103,30 @@ export class NeonPhoto3UploadIntentRepository {
     const prefix =
       "hbce-private/photo-evidence/";
 
+    const encrypted =
+      binding.protocolVersion === "HBCE-PHOTO3-v2.0";
+
     for (const intent of intents) {
       if (
         !["FRONT","LEFT","RIGHT"]
           .includes(intent.pose) ||
         !/^[0-9a-f]{64}$/
           .test(intent.sha256) ||
-        !["image/jpeg","image/png"]
-          .includes(intent.mimeType) ||
+        (encrypted
+          ? intent.mimeType !== "application/octet-stream" ||
+            !intent.custodyKeyId ||
+            !/^[A-Za-z0-9._:-]{1,160}$/.test(intent.custodyKeyId) ||
+            !["image/jpeg","image/png"].includes(
+              intent.originalMimeType ?? ""
+            )
+          : !["image/jpeg","image/png"].includes(intent.mimeType) ||
+            intent.custodyKeyId !== undefined ||
+            intent.originalMimeType !== undefined) ||
         !Number.isSafeInteger(
           intent.sizeBytes
         ) ||
-        intent.sizeBytes < 1 ||
-        intent.sizeBytes > 1048576 ||
+        intent.sizeBytes < (encrypted ? 39 : 1) ||
+        intent.sizeBytes > (encrypted ? 1048614 : 1048576) ||
         !intent.artifactId
           .startsWith("artifact_") ||
         !uuid.test(
@@ -144,7 +157,9 @@ export class NeonPhoto3UploadIntentRepository {
         blob_reference,
         sha256,
         mime_type,
-        size_bytes
+        size_bytes,
+        custody_key_id,
+        original_mime_type
       )
       SELECT
         $1,
@@ -155,7 +170,9 @@ export class NeonPhoto3UploadIntentRepository {
         i.blob_reference,
         i.sha256,
         i.mime_type,
-        i.size_bytes
+        i.size_bytes,
+        i.custody_key_id,
+        i.original_mime_type
       FROM jsonb_to_recordset(
         $4::jsonb
       ) AS i(
@@ -164,7 +181,9 @@ export class NeonPhoto3UploadIntentRepository {
         blob_reference text,
         sha256 text,
         mime_type text,
-        size_bytes bigint
+        size_bytes bigint,
+        custody_key_id text,
+        original_mime_type text
       )
       RETURNING
         acquisition_id,
@@ -175,7 +194,9 @@ export class NeonPhoto3UploadIntentRepository {
         blob_reference,
         sha256,
         mime_type,
-        size_bytes
+        size_bytes,
+        custody_key_id,
+        original_mime_type
       `,
       [
         binding.acquisitionId,
@@ -189,7 +210,9 @@ export class NeonPhoto3UploadIntentRepository {
               i.blobReference,
             sha256: i.sha256,
             mime_type: i.mimeType,
-            size_bytes: i.sizeBytes
+            size_bytes: i.sizeBytes,
+            custody_key_id: i.custodyKeyId ?? null,
+            original_mime_type: i.originalMimeType ?? null
           }))
         )
       ]
@@ -218,7 +241,11 @@ export class NeonPhoto3UploadIntentRepository {
           row.mime_type ===
             intent.mimeType &&
           String(row.size_bytes) ===
-            String(intent.sizeBytes)
+            String(intent.sizeBytes) &&
+          (row.custody_key_id ?? null) ===
+            (intent.custodyKeyId ?? null) &&
+          (row.original_mime_type ?? null) ===
+            (intent.originalMimeType ?? null)
         )
       )
     ) {

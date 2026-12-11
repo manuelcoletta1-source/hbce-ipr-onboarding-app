@@ -462,3 +462,44 @@ describe("PHOTO3 registered metadata integrity", () => {
     );
   });
 });
+
+describe("PHOTO3 encrypted persistence", () => {
+  it("uploads only authenticated encrypted envelopes", async () => {
+    const f = fixture();
+    const form = await validForm();
+    const root = Buffer.alloc(32, 7);
+
+    await acquirePersistentPhoto3(
+      authority,
+      form,
+      f.dependencies,
+      { keyId: "TEST-CUSTODY-02", root }
+    );
+
+    const [binding, intents] =
+      f.registerBatch.mock.calls[0]!;
+
+    expect(binding.protocolVersion)
+      .toBe("HBCE-PHOTO3-v2.0");
+
+    expect(intents).toHaveLength(3);
+
+    for (const [upload] of f.upload.mock.calls) {
+      expect(upload.mimeType)
+        .toBe("application/octet-stream");
+
+      expect(Buffer.from(
+        upload.body as Uint8Array
+      ).subarray(0, 10).toString())
+        .toBe("HBCEPHOTO2");
+    }
+
+    expect(f.upload).toHaveBeenCalledTimes(3);
+    expect(f.finish).toHaveBeenCalledWith(
+      expect.objectContaining({
+        protocolVersion: "HBCE-PHOTO3-v2.0"
+      }),
+      "COMPLETE"
+    );
+  });
+});

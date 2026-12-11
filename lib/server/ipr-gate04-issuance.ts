@@ -41,12 +41,18 @@ export async function issueGate04Certificate(
   );
 
   const sql = issuer.sql;
+  const production = issuer.environment === "PRODUCTION";
+  const photoProfile = production
+    ? "HBCE-PHOTO3-v2.0"
+    : "HBCE-PHOTO3-v1.0";
 
   const evidenceQuery = `
     SELECT
       l.pose,
       a.artifact_id,
-      a.sha256
+      a.sha256,
+      i.custody_key_id,
+      i.original_mime_type
     FROM hbce_photo3_acquisitions b
     JOIN hbce_photo3_acquisition_artifacts l
       ON l.acquisition_id = b.acquisition_id
@@ -72,6 +78,15 @@ export async function issueGate04Certificate(
       AND b.status = 'COMPLETE'
       AND b.consent = true
       AND a.artifact_kind = 'PHOTO_EVIDENCE'
+      AND b.protocol_version = $4
+      AND (
+        ($4 = 'HBCE-PHOTO3-v1.0'
+          AND i.mime_type IN ('image/jpeg','image/png'))
+        OR
+        ($4 = 'HBCE-PHOTO3-v2.0'
+          AND i.mime_type = 'application/octet-stream'
+          AND i.custody_key_id = $5)
+      )
     ORDER BY l.pose
   `;
 
@@ -80,7 +95,11 @@ export async function issueGate04Certificate(
     [
       acquisitionId,
       authority.onboardingId,
-      authority.subjectId
+      authority.subjectId,
+      photoProfile,
+      issuer.environment === "PRODUCTION"
+        ? issuer.custodyKeyId
+        : null
     ]
   );
 
@@ -99,14 +118,20 @@ export async function issueGate04Certificate(
 
   const evidenceSha256 = createHash("sha256")
     .update(JSON.stringify({
-      profile: "HBCE-PHOTO3-EVIDENCE-v1",
+      profile: production
+        ? "HBCE-PHOTO3-EVIDENCE-v2"
+        : "HBCE-PHOTO3-EVIDENCE-v1",
       acquisitionId,
       previousPayloadSha256:
         previous.payloadSha256,
       artifacts: evidence.map(r => ({
         pose: r.pose,
         artifactId: r.artifact_id,
-        sha256: r.sha256
+        sha256: r.sha256,
+        ...(production ? {
+          custodyKeyId: r.custody_key_id,
+          originalMimeType: r.original_mime_type
+        } : {})
       }))
     }))
     .digest("hex");

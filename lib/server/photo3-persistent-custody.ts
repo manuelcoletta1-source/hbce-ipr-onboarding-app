@@ -2,6 +2,15 @@ import "server-only";
 
 import { randomUUID } from "node:crypto";
 
+import {
+  sealPhoto3Evidence
+} from "./photo3-encrypted-envelope";
+
+import {
+  isV4CertificateChainEnabled,
+  resolveProductionGate01Authority
+} from "./ipr-production-gate01-authority";
+
 import { parsePhoto3Form } from "./photo3-multipart";
 
 import type {
@@ -75,7 +84,8 @@ export async function acquirePersistentPhoto3(
     readonly onboardingId: string;
   },
   form: FormData,
-  dependencies: Photo3PersistentDependencies
+  dependencies: Photo3PersistentDependencies,
+  testEncryption?: { keyId: string; root: Buffer }
 ) {
   if (
     !authority.subjectId.trim() ||
@@ -88,22 +98,90 @@ export async function acquirePersistentPhoto3(
 
   const parsed = await parsePhoto3Form(form);
 
+
+  const production =
+    process.env.VERCEL_ENV === "production";
+
+  if (production && !isV4CertificateChainEnabled()) {
+    throw new Error("PHOTO3_PRODUCTION_HOLD");
+  }
+
+  const configured = production
+    ? resolveProductionGate01Authority()
+    : null;
+
+  const encryption = configured
+    ? {
+        keyId: configured.custodyKeyId,
+        root: Buffer.from(configured.custodyKeyHex, "hex")
+      }
+    : testEncryption;
+
   const binding: Photo3BatchBinding = {
     acquisitionId: randomUUID(),
     subjectId: authority.subjectId,
-    onboardingId: authority.onboardingId
+    onboardingId: authority.onboardingId,
+    ...(encryption
+      ? { protocolVersion: "HBCE-PHOTO3-v2.0" as const }
+      : {})
   };
 
-  const intents: Photo3UploadIntent[] =
-    parsed.validation.evidence.map(evidence => ({
-      pose: evidence.pose,
-      artifactId: `artifact_${randomUUID()}`,
-      blobReference:
-        `hbce-private/photo-evidence/${randomUUID()}`,
-      sha256: evidence.sha256,
-      mimeType: evidence.mimeType,
-      sizeBytes: evidence.sizeBytes
-    }));
+  let prepared: {
+    intent: Photo3UploadIntent;
+    body: Uint8Array;
+  }[];
+
+  try {
+    prepared = parsed.photos.map(photo => {
+      const evidence = parsed.validation.evidence.find(
+        e => e.pose === photo.pose
+      );
+
+      if (!evidence) {
+        throw new Error("PHOTO3_EVIDENCE_MISSING");
+      }
+
+      const artifactId = `artifact_${randomUUID()}`;
+
+      const envelope = encryption
+        ? sealPhoto3Evidence(
+            photo.bytes,
+            {
+              ...binding,
+              artifactId,
+              keyId: encryption.keyId,
+              pose: photo.pose,
+              mimeType: evidence.mimeType
+            },
+            encryption.root
+          )
+        : null;
+
+      return {
+        intent: {
+          pose: photo.pose,
+          artifactId,
+          blobReference:
+            `hbce-private/photo-evidence/${randomUUID()}`,
+          sha256: envelope?.sha256 ?? evidence.sha256,
+          mimeType: envelope?.mimeType ?? evidence.mimeType,
+          sizeBytes: envelope?.sizeBytes ?? evidence.sizeBytes,
+          ...(encryption ? {
+            custodyKeyId: encryption.keyId,
+            originalMimeType: evidence.mimeType
+          } : {})
+        },
+        body: envelope?.body ?? photo.bytes
+      };
+    });
+  } finally {
+    if (configured) encryption?.root.fill(0);
+    if (encryption) {
+      for (const photo of parsed.photos) photo.bytes.fill(0);
+    }
+  }
+
+  const intents = prepared.map(item => item.intent);
 
   let stage = "BEGIN_ACQUISITION";
   let batchConfirmed = false;
@@ -123,18 +201,8 @@ export async function acquirePersistentPhoto3(
       intents
     );
 
-    for (const photo of parsed.photos) {
-      const intent = intents.find(
-        item => item.pose === photo.pose
-      );
-
-      if (!intent) {
-        throw new Error(
-          "PHOTO3_UPLOAD_INTENT_MISSING"
-        );
-      }
-
-      stage = `UPLOAD_${photo.pose}`;
+    for (const { intent, body } of prepared) {
+      stage = `UPLOAD_${intent.pose}`;
 
       const artifact =
         await dependencies.blob.upload({
@@ -142,7 +210,7 @@ export async function acquirePersistentPhoto3(
           onboardingId: binding.onboardingId,
           artifactKind: "PHOTO_EVIDENCE",
           mimeType: intent.mimeType,
-          body: photo.bytes,
+          body,
           reservation: {
             artifactId: intent.artifactId,
             blobReference: intent.blobReference
@@ -169,7 +237,7 @@ export async function acquirePersistentPhoto3(
         );
       }
 
-      stage = `REGISTER_${photo.pose}`;
+      stage = `REGISTER_${intent.pose}`;
 
       const registered =
         await dependencies.metadata.insert(
@@ -191,12 +259,12 @@ export async function acquirePersistentPhoto3(
         );
       }
 
-      stage = `LINK_${photo.pose}`;
+      stage = `LINK_${intent.pose}`;
 
       await dependencies.acquisitions.linkArtifact({
         ...binding,
         artifactId: artifact.artifactId,
-        pose: photo.pose
+        pose: intent.pose
       });
     }
 

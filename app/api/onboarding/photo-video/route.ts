@@ -88,7 +88,10 @@ const statusRepository =
 
 function custodyEnabled(): boolean {
   return process.env.HBCE_PHOTO3_CUSTODY_ENABLED
-    === "true";
+    === "true" && (
+      process.env.VERCEL_ENV !== "production" ||
+      isV4CertificateChainEnabled()
+    );
 }
 
 function respond(

@@ -11,6 +11,7 @@ import type {
 } from "./photo3-validator";
 
 export type Photo3BatchBinding = {
+  protocolVersion?: "HBCE-PHOTO3-v2.0";
   acquisitionId: string;
   subjectId: string;
   onboardingId: string;
@@ -95,8 +96,13 @@ export class NeonPhoto3AcquisitionRepository {
         onboarding_id,
         subject_id,
         consent
+        ${binding.protocolVersion ? ", protocol_version" : ""}
       )
-      VALUES ($1, $2, $3, true)
+      VALUES ($1, $2, $3, true
+        ${binding.protocolVersion
+          ? ", 'HBCE-PHOTO3-v2.0'"
+          : ""}
+      )
       RETURNING acquisition_id, status
       `,
       bindingParameters(binding)
