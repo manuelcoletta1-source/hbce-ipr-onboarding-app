@@ -2,6 +2,7 @@ import "server-only";
 
 import {
   randomUUID,
+  createPublicKey,
   type KeyObject
 } from "node:crypto";
 
@@ -11,6 +12,10 @@ import {
   verifyGateCertificate,
   type SignedGateCertificate
 } from "./ipr-6gate-certificate-crypto";
+
+import {
+  fingerprintPublicKey
+} from "./hbce-ccl-signature-verifier";
 
 import type {
   OnboardingSessionAuthority
@@ -118,6 +123,15 @@ export async function issueGate01Certificate(
     throw new Error("TRUSTED_ISSUER_UNAVAILABLE");
   }
 
+  if (
+    issuer.privateKey.type !== "private" ||
+    issuer.privateKey.asymmetricKeyType !== "ed25519" ||
+    fingerprintPublicKey("Ed25519", createPublicKey(issuer.privateKey)) !==
+      fingerprintPublicKey("Ed25519", issuer.publicKey)
+  ) {
+    throw new Error("ISSUER_KEY_PAIR_MISMATCH");
+  }
+
   let proposed: SignedGateCertificate | null = null;
 
   const result =
@@ -132,7 +146,7 @@ export async function issueGate01Certificate(
           );
         }
 
-        proposed = signGateCertificate({
+        const certificate = signGateCertificate({
           protocol: CERTIFICATE_PROFILE,
           certificateId: `cert_${randomUUID()}`,
           issuerKeyId: issuer.keyId,
@@ -143,6 +157,25 @@ export async function issueGate01Certificate(
           evidenceSha256,
           previousPayloadSha256: null
         }, issuer.privateKey);
+
+        if (!verifyGateCertificate(
+          certificate,
+          issuer.publicKey,
+          {
+            subjectId: authority.subjectId,
+            onboardingId: authority.onboardingId,
+            issuerKeyId: issuer.keyId,
+            gate: 1,
+            previousPayloadSha256: null
+          }
+        )) {
+          throw new Error("CERTIFICATE_PRECOMMIT_DENIED");
+        }
+
+        proposed = Object.freeze({
+          ...certificate,
+          payload: Object.freeze({...certificate.payload})
+        });
 
         return proposed;
       }
@@ -177,9 +210,11 @@ export async function issueGate01Certificate(
     proposed as SignedGateCertificate | null;
 
   if (
-    prepared &&
+    !prepared ||
     result.certificate.payloadSha256 !==
-      prepared.payloadSha256
+      prepared.payloadSha256 ||
+    result.certificate.signature !==
+      prepared.signature
   ) {
     throw new Error(
       "CERTIFICATE_PERSISTENCE_MISMATCH"
