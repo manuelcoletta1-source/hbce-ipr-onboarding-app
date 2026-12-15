@@ -8,6 +8,7 @@ import {
 } from "@/lib/server/onboarding-session-cookie";
 
 import Phase1Client from "./Phase1Client";
+import { evaluateUatEnvironment } from "@/lib/client-uat-boundary";
 
 export default async function Phase1Page() {
 
@@ -25,6 +26,20 @@ export default async function Phase1Page() {
     redirect("/onboarding/start");
   }
 
+  const uat = evaluateUatEnvironment(process.env);
+  if (uat.kind === "preview") {
+    return (
+      <main className="hbce-container">
+        <section className="hbce-card">
+          <h1>Sessione di registrazione</h1>
+          <p>La sessione è presente nel browser. Questa pagina non attesta la verifica dell’identità.</p>
+          <p>Collaudo candidato: la verifica OTP e l’emissione IPR non sono ancora abilitate. Non inserire dati personali.</p>
+          <Link href="/onboarding/start">Torna alla registrazione</Link>
+        </section>
+      </main>
+    );
+  }
+  if (uat.kind === "denied") redirect("/onboarding/start");
   return (
     <>
       <div className="hbce-container">

@@ -10,7 +10,7 @@ const contentSecurityPolicy = [
   "font-src 'self' data:",
   "style-src 'self' 'unsafe-inline'",
   "script-src 'self' 'unsafe-inline' 'unsafe-eval'",
-  "connect-src 'self' https://hbce-ai-joker-c2.vercel.app",
+  "connect-src 'self'",
   "upgrade-insecure-requests"
 ].join("; ");
 

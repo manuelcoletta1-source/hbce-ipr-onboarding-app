@@ -28,6 +28,8 @@ import {
 
 import { START_NOTICE_VERSION, START_NOTICE_SHA256 } from "@/lib/onboarding-start-notice";
 
+import { evaluateUatEnvironment } from "@/lib/client-uat-boundary";
+
 export const runtime = "nodejs";
 
 const IDEMPOTENCY_KEY_HEADER =
@@ -173,13 +175,20 @@ export async function GET() {
 export async function POST(
   request: NextRequest
 ) {
+  const uat = evaluateUatEnvironment(process.env);
+  if (uat.kind === "denied") {
+    return errorResponse("CLIENT_UAT_CONFIGURATION_HOLD", 503);
+  }
+  if (uat.kind === "preview" && request.nextUrl.origin !== uat.origin) {
+    return errorResponse("ORIGIN_FORBIDDEN", 403);
+  }
   try {
     try {
       validateStateChangingRequestOrigin(
         request.headers.get(
           "origin"
         ),
-        process.env.HBCE_APP_ORIGIN
+        uat.kind === "preview" ? uat.origin : process.env.HBCE_APP_ORIGIN
       );
     } catch (error) {
       if (
