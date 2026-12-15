@@ -1,7 +1,8 @@
 import "server-only";
+import { evaluateUatEnvironment, isApprovedUatDatabase } from "@/lib/client-uat-boundary";
 
 import {
-  timingSafeEqual
+  timingSafeEqual, createHmac
 } from "node:crypto";
 
 import { neon } from "@neondatabase/serverless";
@@ -20,21 +21,20 @@ export async function assertRecoveryContactAuthority(
   contact: string
 ): Promise<void> {
 
-  if (
-    process.env.HBCE_GATE01_PREVIEW !== "1" ||
-    process.env.VERCEL_ENV === "production"
-  ) {
-    return;
+  const contactUat = process.env.HBCE_CLIENT_UAT === "contacts-only";
+  if (process.env.HBCE_CLIENT_UAT === "registration-only") {
+    throw new Error("CONTACT_UAT_SCOPE_DENIED");
   }
-
-  const url = process.env.HBCE_GATE01_LAB_DATABASE_URL;
-
-  if (
-    !url ||
-    url !== process.env.DATABASE_URL ||
-    new URL(url).hostname !==
-      "ep-polished-grass-bhnt3rm2.c-10.eu-central-1.aws.neon.tech"
-  ) {
+  if (contactUat) {
+    if (evaluateUatEnvironment(process.env).kind !== "preview" || (channel !== "EMAIL" && channel !== "PHONE")) throw new Error("CONTACT_UAT_CONFIGURATION_DENIED");
+    const key = Buffer.from(process.env.HBCE_UAT_ALLOWLIST_KEY!, "hex");
+    const expected = Buffer.from((channel === "EMAIL" ? process.env.HBCE_UAT_EMAIL_HMAC : process.env.HBCE_UAT_PHONE_HMAC)!, "hex");
+    const actual = createHmac("sha256", key).update(`HBCE-UAT-CONTACT-V1:${channel}:${contact}`, "utf8").digest();
+    if (expected.length !== actual.length || !timingSafeEqual(expected, actual)) throw new Error("CONTACT_UAT_RECIPIENT_DENIED");
+  }
+  if (!contactUat && (process.env.HBCE_GATE01_PREVIEW !== "1" || process.env.VERCEL_ENV === "production")) return;
+  const url = contactUat ? process.env.DATABASE_URL : process.env.HBCE_GATE01_LAB_DATABASE_URL;
+  if (!url || url !== process.env.DATABASE_URL || (contactUat ? !isApprovedUatDatabase(url) : new URL(url).hostname !== "ep-polished-grass-bhnt3rm2.c-10.eu-central-1.aws.neon.tech")) {
     throw new Error(
       "RECOVERY_DATABASE_BINDING_INVALID"
     );

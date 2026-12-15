@@ -5,7 +5,7 @@ import { useState } from "react";
 import EmailOtpVerification from "@/components/EmailOtpVerification";
 import PhoneOtpVerification from "@/components/PhoneOtpVerification";
 
-export default function IprContactRegistrationPage() {
+export default function IprContactRegistrationPage({contactsOnly = false}: {contactsOnly?: boolean} = {}) {
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
 
@@ -77,6 +77,7 @@ export default function IprContactRegistrationPage() {
 
   async function issueCertificate() {
     if (
+      contactsOnly ||
       issuing ||
       certificate ||
       !contactVerified ||
@@ -160,9 +161,10 @@ export default function IprContactRegistrationPage() {
         <h1>Registrazione IPR</h1>
 
         <p>
-          Gate 01 di 06: registrazione e certificazione.
+          {contactsOnly ? "Gate 01 di 06: verifica dei contatti autorizzati al collaudo. Nessuna emissione." : "Gate 01 di 06: registrazione e certificazione."}
         </p>
 
+        {!contactsOnly && <>
         <label className="hbce-field">
           <span>Nome</span>
           <input
@@ -188,6 +190,8 @@ export default function IprContactRegistrationPage() {
             }
           />
         </label>
+
+        </>}
 
         {!contactVerified && (
           <>
@@ -283,7 +287,7 @@ export default function IprContactRegistrationPage() {
               Accesso JOKER-C2 non ancora autorizzato.
             </p>
 
-            {!certificate && (
+            {!contactsOnly && !certificate && (
               <button
                 type="button"
                 className="hbce-btn hbce-btn--primary"

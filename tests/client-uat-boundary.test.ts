@@ -24,3 +24,22 @@ describe("A123-P4-S client registration boundary", () => {
     expect(allowsUatRequest("/onboarding/start","POST")).toBe(false);
   });
 });
+
+
+describe("A123-P5-B contact-only boundary", () => {
+  const contactEnv = {...env, HBCE_CLIENT_UAT:"contacts-only", HBCE_OTP_SECRET:"1".repeat(64), HBCE_PHONE_OTP_SECRET:"2".repeat(64), HBCE_PHONE_RATE_LIMIT_SECRET:"3".repeat(64), HBCE_CONTACT_CUSTODY_KEY:"4".repeat(64), HBCE_CONTACT_LOOKUP_KEY:"5".repeat(64), HBCE_UAT_ALLOWLIST_KEY:"6".repeat(64), HBCE_UAT_EMAIL_HMAC:"7".repeat(64), HBCE_UAT_PHONE_HMAC:"8".repeat(64), HBCE_CONTACT_CUSTODY_KEY_ID:"fixture-custody", HBCE_CONTACT_LOOKUP_KEY_ID:"fixture-lookup", HBCE_EMAIL_PROVIDER:"resend", HBCE_EMAIL_FROM:"fixture@example.invalid", RESEND_API_KEY:"re_fixture", HBCE_SMS_PROVIDER:"twilio_verify", TWILIO_ACCOUNT_SID:"AC"+"a".repeat(32), TWILIO_AUTH_TOKEN:"b".repeat(32), TWILIO_VERIFY_SERVICE_SID:"VA"+"c".repeat(32)};
+  it("accepts isolated contact configuration", () => expect(evaluateUatEnvironment(contactEnv).kind).toBe("preview"));
+  it("denies missing contact allowlist", () => expect(evaluateUatEnvironment({...contactEnv,HBCE_UAT_EMAIL_HMAC:undefined}).kind).toBe("denied"));
+  it("denies shared crypto keys", () => expect(evaluateUatEnvironment({...contactEnv,HBCE_CONTACT_LOOKUP_KEY:contactEnv.HBCE_CONTACT_CUSTODY_KEY}).kind).toBe("denied"));
+  it("denies OTP echo", () => expect(evaluateUatEnvironment({...contactEnv,HBCE_OTP_DEV_ECHO:"true"}).kind).toBe("denied"));
+  it("denies unrelated credential", () => expect(evaluateUatEnvironment({...contactEnv,BLOB_READ_WRITE_TOKEN:"real-token"}).kind).toBe("denied"));
+  it("allows only contact routes in addition to registration", () => {
+    for (const path of ["/api/onboarding/email/send-code","/api/onboarding/email/verify-code","/api/onboarding/phone/send-code","/api/onboarding/phone/verify-code"]) {
+      expect(allowsUatRequest(path,"POST","contacts-only")).toBe(true);
+      expect(allowsUatRequest(path,"GET","contacts-only")).toBe(false);
+      expect(allowsUatRequest(path,"POST","registration-only")).toBe(false);
+    }
+    expect(allowsUatRequest("/api/onboarding/contact-status","GET","contacts-only")).toBe(true);
+    for (const path of ["/api/onboarding/gate-01","/api/ipr-card/issue","/api/onboarding/session/recover","/api/internal/iospace/consume","/api/access/joker-c2"]) expect(allowsUatRequest(path,"POST","contacts-only")).toBe(false);
+  });
+});

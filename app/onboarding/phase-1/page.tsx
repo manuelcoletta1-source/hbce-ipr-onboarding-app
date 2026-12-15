@@ -27,6 +27,9 @@ export default async function Phase1Page() {
   }
 
   const uat = evaluateUatEnvironment(process.env);
+  if (uat.kind === "preview" && process.env.HBCE_CLIENT_UAT === "contacts-only") {
+    return <Phase1Client contactsOnly />;
+  }
   if (uat.kind === "preview") {
     return (
       <main className="hbce-container">

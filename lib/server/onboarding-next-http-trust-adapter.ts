@@ -1,4 +1,5 @@
 import "server-only";
+import { evaluateUatEnvironment } from "@/lib/client-uat-boundary";
 
 import {
   type NextRequest,
@@ -161,6 +162,8 @@ export class OnboardingNextHttpTrustAdapter {
       input.requestPolicy,
       input.requiredState
     );
+    const contactUat = process.env.HBCE_CLIENT_UAT === "contacts-only" ? evaluateUatEnvironment(process.env) : undefined;
+    if (contactUat && contactUat.kind !== "preview") throw new OnboardingNextHttpTrustAdapterError(503, "Contact UAT configuration denied.");
 
     if (
       input.requestPolicy ===
@@ -171,7 +174,7 @@ export class OnboardingNextHttpTrustAdapter {
           input.request.headers.get(
             "origin"
           ),
-          process.env.HBCE_APP_ORIGIN
+          contactUat?.kind === "preview" ? contactUat.origin : process.env.HBCE_APP_ORIGIN
         );
       } catch (error) {
         if (

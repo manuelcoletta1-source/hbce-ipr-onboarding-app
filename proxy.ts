@@ -8,7 +8,7 @@ export function proxy(request: NextRequest) {
   if (state.kind !== "preview" || request.nextUrl.origin !== state.origin) {
     return NextResponse.json({error: {code: "CLIENT_UAT_CONFIGURATION_HOLD"}}, {status: 503, headers: {"Cache-Control": "no-store"}});
   }
-  if (!allowsUatRequest(request.nextUrl.pathname, request.method)) {
+  if (!allowsUatRequest(request.nextUrl.pathname, request.method, process.env.HBCE_CLIENT_UAT)) {
     return NextResponse.json({error: {code: "CLIENT_UAT_SCOPE_HOLD"}}, {status: 403, headers: {"Cache-Control": "no-store"}});
   }
   return NextResponse.next();
