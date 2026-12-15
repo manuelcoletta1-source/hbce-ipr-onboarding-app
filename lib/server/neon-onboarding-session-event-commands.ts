@@ -1,6 +1,11 @@
 import "server-only";
 
 import {
+  evaluateUatEnvironment,
+  isContactPilotApproved
+} from "../client-uat-boundary";
+
+import {
   sealVerifiedContact
 } from "./ipr-contact-crypto";
 
@@ -2208,7 +2213,16 @@ export class NeonOnboardingSessionEventCommands
       const eventId =
         generateOnboardingSessionEventId();
 
-      const contact = recoveryPreviewEnabled()
+      const pilotCustody = contactPilotCustodyRequired();
+
+      if (pilotCustody && !input.verifiedContact) {
+        throw new OnboardingSessionEventCommandError(
+          "EVENT_COMMAND_DENIED",
+          "Verified contact custody is mandatory."
+        );
+      }
+
+      const contact = (pilotCustody || recoveryPreviewEnabled())
         ? input.verifiedContact
         : undefined;
 
@@ -2612,7 +2626,7 @@ async rotateToContactVerified(
             },
             {
               query:
-                recoveryPreviewEnabled()
+                (contactPilotCustodyRequired() || recoveryPreviewEnabled())
                   ? ROTATE_CONTACT_VERIFIED_SQL
                   : LEGACY_ROTATE_CONTACT_VERIFIED_SQL,
               parameters: [
@@ -2670,6 +2684,24 @@ export function createNeonOnboardingSessionEventCommands(
   return new NeonOnboardingSessionEventCommands(
     executor
   );
+}
+
+// Client pilot custody must not fall back to legacy
+// event-only verification. Approval remains external.
+function contactPilotCustodyRequired(): boolean {
+  const mode = process.env.HBCE_CLIENT_UAT;
+
+  if (!mode) return false;
+
+  if (
+    mode !== "contacts-only" ||
+    !isContactPilotApproved() ||
+    evaluateUatEnvironment(process.env).kind !== "preview"
+  ) {
+    throw new Error("CONTACT_CUSTODY_SCOPE_DENIED");
+  }
+
+  return true;
 }
 
 function recoveryPreviewEnabled(): boolean {
