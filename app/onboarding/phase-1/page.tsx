@@ -8,6 +8,9 @@ import {
 } from "@/lib/server/onboarding-session-cookie";
 
 import Phase1Client from "./Phase1Client";
+import {
+  readPreviewStartedRegistration
+} from "@/lib/server/hbce-started-registration";
 import { evaluateUatEnvironment, effectiveUatMode } from "@/lib/client-uat-boundary";
 
 export default async function Phase1Page() {
@@ -31,11 +34,17 @@ export default async function Phase1Page() {
     return <Phase1Client contactsOnly />;
   }
   if (uat.kind === "preview" || uat.kind === "production-registration") {
+    const confirmed=uat.kind === "preview" &&
+      await readPreviewStartedRegistration(sessionCookie?.value);
     return (
       <main className="hbce-container">
         <section className="hbce-card">
           <h1>Sessione di registrazione</h1>
-          <p>La sessione è presente nel browser. Questa pagina non attesta la verifica dell’identità.</p>
+          <p role="status">{confirmed
+            ? "Registrazione persistente confermata. Sessione attiva e ricevuta V2 verificata."
+            : "Registrazione non confermata: sessione, ricevuta o servizio non disponibile."
+          }</p>
+          <p>La registrazione non costituisce verifica dell’identità o emissione IPR.</p>
           <p>Collaudo candidato: la verifica OTP e l’emissione IPR non sono ancora abilitate. Non inserire dati personali.</p>
           <Link href="/onboarding/start">Torna alla registrazione</Link>
         </section>
