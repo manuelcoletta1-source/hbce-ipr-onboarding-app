@@ -1,5 +1,4 @@
 import {
-  createHash,
   randomUUID
 } from "node:crypto";
 
@@ -29,6 +28,8 @@ import {
 import { START_NOTICE_VERSION, START_NOTICE_SHA256 } from "@/lib/onboarding-start-notice";
 
 import { evaluateUatEnvironment } from "@/lib/client-uat-boundary";
+
+import { digestRefSha256 } from "@/lib/server/hbce-ccl-signing-input";
 
 export const runtime = "nodejs";
 
@@ -129,16 +130,7 @@ function isCanonicalIdempotencyKey(
 function hashIdempotencyKey(
   rawKey: string
 ): string {
-  return createHash(
-    "sha256"
-  )
-    .update(
-      rawKey,
-      "utf8"
-    )
-    .digest(
-      "hex"
-    );
+  return digestRefSha256(Buffer.from(rawKey, "utf8")).value;
 }
 
 export async function GET() {

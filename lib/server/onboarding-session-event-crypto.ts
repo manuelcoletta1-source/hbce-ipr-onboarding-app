@@ -1,10 +1,10 @@
 import "server-only";
+import { digestRefSha256 } from "./hbce-ccl-signing-input";
 
 import { randomUUID } from "node:crypto";
 
 import {
-  sha256Canonical,
-  sha256Hex
+  stableStringify
 } from "@/lib/ipr-certificate-chain";
 
 export const HBCE_SESSION_EVENT_PAYLOAD_VERSION =
@@ -224,7 +224,7 @@ export async function createOnboardingSessionEventPayloadSha256(
   assertNormalizedIso(input.occurredAt);
   assertPayload(input.payload);
 
-  return sha256Canonical({
+  const envelope = {
     version:
       HBCE_SESSION_EVENT_PAYLOAD_VERSION,
     eventId: input.eventId,
@@ -232,7 +232,8 @@ export async function createOnboardingSessionEventPayloadSha256(
     eventType: input.eventType,
     occurredAt: input.occurredAt,
     payload: input.payload
-  });
+  };
+  return digestRefSha256(Buffer.from(stableStringify(envelope), "utf8")).value;
 }
 
 export async function createOnboardingSessionEventHash(
@@ -283,5 +284,5 @@ export async function createOnboardingSessionEventHash(
     input.eventPayloadSha256
   ].join("\n");
 
-  return sha256Hex(preimage);
+  return digestRefSha256(Buffer.from(preimage, "utf8")).value;
 }

@@ -1,7 +1,7 @@
 import "server-only";
+import { digestRefSha256 } from "./hbce-ccl-signing-input";
 
 import {
-  createHash,
   randomUUID
 } from "node:crypto";
 
@@ -261,9 +261,7 @@ function assertPayload(
 function sha256Utf8(
   value: string
 ): string {
-  return createHash("sha256")
-    .update(value, "utf8")
-    .digest("hex");
+  return digestRefSha256(Buffer.from(value, "utf8")).value;
 }
 
 export function generateCanonicalAuditEventId(

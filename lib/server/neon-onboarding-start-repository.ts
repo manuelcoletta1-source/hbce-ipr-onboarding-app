@@ -1,6 +1,6 @@
 import "server-only";
 
-import { createHash } from "node:crypto";
+import { digestRefSha256 } from "./hbce-ccl-signing-input";
 import { START_NOTICE_VERSION, START_NOTICE_SHA256, START_NOTICE_TEXT } from "@/lib/onboarding-start-notice";
 
 import {
@@ -13,7 +13,6 @@ import {
 } from "@/lib/onboarding-canonical-subject-state";
 
 import {
-  sha256Canonical,
   stableStringify
 } from "@/lib/ipr-certificate-chain";
 
@@ -414,8 +413,7 @@ function isNormalizedIsoDateTime(
 function validateInput(
   input: CreateAtomicOnboardingStartInput
 ): void {
-  const actualNoticeDigest = createHash("sha256")
-    .update(START_NOTICE_TEXT, "utf8").digest("hex");
+  const actualNoticeDigest = digestRefSha256(Buffer.from(START_NOTICE_TEXT, "utf8")).value;
   if (actualNoticeDigest !== START_NOTICE_SHA256 ||
       input.noticeVersion !== START_NOTICE_VERSION ||
       input.noticeSha256 !== actualNoticeDigest) {
@@ -713,9 +711,7 @@ export class NeonOnboardingStartRepository
         );
 
       const canonicalStateSha256 =
-        await sha256Canonical(
-          canonicalState
-        );
+        digestRefSha256(Buffer.from(canonicalStateJson, "utf8")).value;
 
       const canonicalAuditEventId =
         generateCanonicalAuditEventId();
