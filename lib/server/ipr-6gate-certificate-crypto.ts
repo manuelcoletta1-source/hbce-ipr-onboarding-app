@@ -1,11 +1,7 @@
 import "server-only";
 
-import {
-  createHash,
-  sign,
-  verify,
-  type KeyObject
-} from "node:crypto";
+import type { KeyObject } from "node:crypto";
+import { digestSha256, signExactBytes, verifyExactBytes } from "./hbce-crypto-provider";
 
 import { stableStringify } from "../ipr-certificate-chain";
 
@@ -134,9 +130,9 @@ export function signGateCertificate(
   return {
     payload: { ...payload },
     payloadSha256:
-      createHash("sha256").update(bytes).digest("hex"),
+      digestSha256(bytes),
     signature:
-      sign(null, bytes, privateKey).toString("base64url")
+      signExactBytes("Ed25519", bytes, privateKey).toString("base64url")
   };
 }
 
@@ -179,9 +175,7 @@ export function verifyGateCertificate(
 
     const bytes = signingBytes(p);
 
-    const digest = createHash("sha256")
-      .update(bytes)
-      .digest("hex");
+    const digest = digestSha256(bytes);
 
     if (digest !== certificate.payloadSha256)
       return false;
@@ -197,9 +191,7 @@ export function verifyGateCertificate(
         certificate.signature
     ) return false;
 
-    return verify(
-      null, bytes, publicKey, signature
-    );
+    return verifyExactBytes("Ed25519", bytes, signature, publicKey);
 
   } catch {
     return false;
