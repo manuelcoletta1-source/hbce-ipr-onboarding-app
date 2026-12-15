@@ -92,3 +92,16 @@ export function allowsUatRequest(path: string, method: string, mode = UAT_MODE a
   if (method !== "GET" && method !== "HEAD") return false;
   return safePages.has(path) || path.startsWith("/_next/static/");
 }
+
+// No approved contact privacy instrument is bound yet.
+// Changing deployment variables cannot release this hold.
+export function isContactPilotApproved(): boolean {
+  return false;
+}
+
+export function effectiveUatMode(env: UatEnv): string {
+  return env.HBCE_CLIENT_UAT === "contacts-only" &&
+    isContactPilotApproved()
+    ? "contacts-only"
+    : "registration-only";
+}

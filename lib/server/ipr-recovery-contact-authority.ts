@@ -4,7 +4,7 @@ import {
   START_NOTICE_SHA256
 } from "../onboarding-start-notice";
 
-import { evaluateUatEnvironment, isApprovedUatDatabase } from "@/lib/client-uat-boundary";
+import { evaluateUatEnvironment, isApprovedUatDatabase, isContactPilotApproved } from "@/lib/client-uat-boundary";
 
 import {
   timingSafeEqual, createHmac
@@ -32,6 +32,9 @@ export async function assertRecoveryContactAuthority(
     throw new Error("CONTACT_UAT_SCOPE_DENIED");
   }
   if (contactUat) {
+    if (!isContactPilotApproved()) {
+      throw new Error("CONTACT_PRIVACY_APPROVAL_REQUIRED");
+    }
     if (evaluateUatEnvironment(process.env).kind !== "preview" || (channel !== "EMAIL" && channel !== "PHONE")) throw new Error("CONTACT_UAT_CONFIGURATION_DENIED");
     const key = Buffer.from(process.env.HBCE_UAT_ALLOWLIST_KEY!, "hex");
     const expected = Buffer.from((channel === "EMAIL" ? process.env.HBCE_UAT_EMAIL_HMAC : process.env.HBCE_UAT_PHONE_HMAC)!, "hex");

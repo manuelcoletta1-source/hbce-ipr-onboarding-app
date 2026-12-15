@@ -8,7 +8,7 @@ import {
 } from "@/lib/server/onboarding-session-cookie";
 
 import Phase1Client from "./Phase1Client";
-import { evaluateUatEnvironment } from "@/lib/client-uat-boundary";
+import { evaluateUatEnvironment, effectiveUatMode } from "@/lib/client-uat-boundary";
 
 export default async function Phase1Page() {
 
@@ -27,7 +27,7 @@ export default async function Phase1Page() {
   }
 
   const uat = evaluateUatEnvironment(process.env);
-  if (uat.kind === "preview" && process.env.HBCE_CLIENT_UAT === "contacts-only") {
+  if (uat.kind === "preview" && effectiveUatMode(process.env) === "contacts-only") {
     return <Phase1Client contactsOnly />;
   }
   if (uat.kind === "preview" || uat.kind === "production-registration") {
