@@ -23,6 +23,8 @@ import {
   createOnboardingSessionEventPayloadSha256
 } from "../lib/server/onboarding-session-event-crypto";
 
+import { START_NOTICE_VERSION, START_NOTICE_SHA256 } from "@/lib/onboarding-start-notice";
+
 function buildInput(
   overrides:
     Partial<CreateAtomicOnboardingStartInput> = {}
@@ -40,6 +42,8 @@ function buildInput(
       "session_33333333-3333-4333-8333-333333333333",
     now:
       "2026-09-04T12:00:00.000Z",
+    noticeVersion: START_NOTICE_VERSION,
+    noticeSha256: START_NOTICE_SHA256,
     ...overrides
   };
 }
@@ -400,8 +404,15 @@ describe(
             occurredAt:
               input.now,
             canonicalStateSha256,
-            payload:
-              createOnboardingStartCanonicalAuditPayload()
+            payload: {
+              ...createOnboardingStartCanonicalAuditPayload(),
+              notice: {
+                version: START_NOTICE_VERSION,
+                sha256: START_NOTICE_SHA256,
+                termsAccepted: true,
+                privacyAcknowledged: true
+              }
+            }
           });
 
         expect(
@@ -579,7 +590,9 @@ describe(
 
         expect(
           parameters
-        ).toHaveLength(15);
+        ).toHaveLength(17);
+        expect(parameters[15]).toBe(START_NOTICE_VERSION);
+        expect(parameters[16]).toBe(START_NOTICE_SHA256);
 
         expect(
           parameters[0]
@@ -723,6 +736,14 @@ describe(
         });
       }
     );
+
+    it("rejects mismatched notice before database access", async () => {
+      const executor = vi.fn<NeonOnboardingStartQueryExecutor>(async () => []);
+      const repository = new NeonOnboardingStartRepository(executor);
+      await expect(repository.createAtomicStart(buildInput({noticeSha256: "0".repeat(64)})))
+        .rejects.toMatchObject({code: "INVALID_INPUT"});
+      expect(executor).not.toHaveBeenCalled();
+    });
 
     it(
       "rejects invalid digest input before database access",

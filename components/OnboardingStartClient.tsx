@@ -1,5 +1,7 @@
 "use client";
 
+import { START_NOTICE_VERSION, START_NOTICE_SHA256, START_NOTICE_TEXT } from "@/lib/onboarding-start-notice";
+
 import {
   type FormEvent,
   useRef,
@@ -218,7 +220,9 @@ export function OnboardingStartClient() {
                 accept_terms:
                   true,
                 accept_privacy:
-                  true
+                  true,
+                notice_version: START_NOTICE_VERSION,
+                notice_sha256: START_NOTICE_SHA256
               })
           }
         );
@@ -318,6 +322,8 @@ export function OnboardingStartClient() {
       className="hbce-form"
       onSubmit={handleSubmit}
     >
+      <p>{START_NOTICE_TEXT}</p>
+      <p className="hbce-small">Versione: {START_NOTICE_VERSION}</p>
       <div className="hbce-field">
         <label className="hbce-label">
           <input
@@ -362,9 +368,9 @@ export function OnboardingStartClient() {
           </p>
 
           <p>
-            The onboarding session was not
-            confirmed. No JOKER-C2 access has
-            been granted.
+            {errorCode === "NOTICE_VERSION_MISMATCH"
+              ? "La versione della presa visione è cambiata. Ricarica la pagina prima di riprovare."
+              : "Sessione non confermata. Nessun accesso a JOKER-C2 autorizzato."}
           </p>
 
           <p className="hbce-mono">

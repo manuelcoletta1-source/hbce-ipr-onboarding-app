@@ -51,6 +51,8 @@ import {
   POST
 } from "../app/api/onboarding/start/route";
 
+import { START_NOTICE_VERSION, START_NOTICE_SHA256 } from "@/lib/onboarding-start-notice";
+
 const APP_ORIGIN =
   "https://hbce.example";
 
@@ -123,7 +125,9 @@ function makeRequest(
           accept_terms:
             true,
           accept_privacy:
-            true
+            true,
+          notice_version: START_NOTICE_VERSION,
+          notice_sha256: START_NOTICE_SHA256
         })
     }
   );
@@ -210,7 +214,9 @@ describe(
           ],
           required_fields: [
             "accept_terms",
-            "accept_privacy"
+            "accept_privacy",
+            "notice_version",
+            "notice_sha256"
           ],
           deferred_fields: [
             "email",
@@ -493,6 +499,22 @@ describe(
       }
     );
 
+    it.each([
+      {},
+      { notice_version: "stale", notice_sha256: START_NOTICE_SHA256 },
+      { notice_version: START_NOTICE_VERSION, notice_sha256: "0".repeat(64) }
+    ])("rejects missing or inconsistent notice binding", async (fields) => {
+      const response = await POST(makeRequest({
+        origin: APP_ORIGIN,
+        key: idempotencyKey(),
+        body: JSON.stringify({ accept_terms: true, accept_privacy: true, ...fields })
+      }));
+      expect(response.status).toBe(400);
+      expect(await response.json()).toEqual({error: {code: "NOTICE_VERSION_MISMATCH"}});
+      expect(queryMock).not.toHaveBeenCalled();
+      expect(response.headers.get("set-cookie")).toBeNull();
+    });
+
     it(
       "creates a server-authoritative atomic start and only then returns the session cookie",
       async () => {
@@ -577,6 +599,9 @@ describe(
           /^session_[0-9a-f-]{36}$/
         );
 
+        expect(parameters[15]).toBe(START_NOTICE_VERSION);
+        expect(parameters[16]).toBe(START_NOTICE_SHA256);
+        expect(query).toContain("notice_accepted_at");
         const body =
           await response.json();
 

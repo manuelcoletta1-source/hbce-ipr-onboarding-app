@@ -1,5 +1,8 @@
 import "server-only";
 
+import { createHash } from "node:crypto";
+import { START_NOTICE_VERSION, START_NOTICE_SHA256, START_NOTICE_TEXT } from "@/lib/onboarding-start-notice";
+
 import {
   neon
 } from "@neondatabase/serverless";
@@ -40,6 +43,8 @@ export type CreateAtomicOnboardingStartInput = {
   readonly onboardingId: string;
   readonly sessionId: string;
   readonly now: string;
+  readonly noticeVersion: string;
+  readonly noticeSha256: string;
 };
 
 export type AtomicOnboardingStartRecord = {
@@ -265,13 +270,19 @@ inserted_start_request AS (
     onboarding_id,
     subject_id,
     session_id,
-    created_at
+    created_at,
+    notice_version,
+    notice_sha256,
+    notice_accepted_at
   )
   SELECT
     $1,
     session.onboarding_id,
     session.subject_id,
     session.session_id,
+    $6::timestamptz,
+    $16,
+    $17,
     $6::timestamptz
   FROM inserted_started_session AS session
   JOIN inserted_session_created_event AS event
@@ -403,6 +414,13 @@ function isNormalizedIsoDateTime(
 function validateInput(
   input: CreateAtomicOnboardingStartInput
 ): void {
+  const actualNoticeDigest = createHash("sha256")
+    .update(START_NOTICE_TEXT, "utf8").digest("hex");
+  if (actualNoticeDigest !== START_NOTICE_SHA256 ||
+      input.noticeVersion !== START_NOTICE_VERSION ||
+      input.noticeSha256 !== actualNoticeDigest) {
+    throw new NeonOnboardingStartRepositoryError("INVALID_INPUT", "Notice binding invalid.");
+  }
   if (
     !SHA256_LOWERHEX_PATTERN.test(
       input.idempotencySha256
@@ -702,8 +720,15 @@ export class NeonOnboardingStartRepository
       const canonicalAuditEventId =
         generateCanonicalAuditEventId();
 
-      const canonicalAuditPayload =
-        createOnboardingStartCanonicalAuditPayload();
+      const canonicalAuditPayload = {
+        ...createOnboardingStartCanonicalAuditPayload(),
+        notice: {
+          version: input.noticeVersion,
+          sha256: input.noticeSha256,
+          termsAccepted: true,
+          privacyAcknowledged: true
+        }
+      } as const;
 
       const canonicalAuditPayloadSha256 =
         await createCanonicalAuditEventPayloadSha256({
@@ -787,7 +812,9 @@ export class NeonOnboardingStartRepository
         sessionEventId,
         sessionEventHash,
         sessionEventPayloadSha256,
-        absoluteExpiresAt
+        absoluteExpiresAt,
+        input.noticeVersion,
+        input.noticeSha256
       ] as const;
 
       const rows =

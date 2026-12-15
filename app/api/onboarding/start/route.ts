@@ -26,6 +26,8 @@ import {
   generateOnboardingSessionToken
 } from "@/lib/server/onboarding-session-token";
 
+import { START_NOTICE_VERSION, START_NOTICE_SHA256 } from "@/lib/onboarding-start-notice";
+
 export const runtime = "nodejs";
 
 const IDEMPOTENCY_KEY_HEADER =
@@ -37,12 +39,16 @@ const IDEMPOTENCY_KEY_PATTERN =
 const START_BODY_FIELDS =
   new Set([
     "accept_terms",
-    "accept_privacy"
+    "accept_privacy",
+    "notice_version",
+    "notice_sha256"
   ]);
 
 type StartBody = {
   readonly accept_terms?: unknown;
   readonly accept_privacy?: unknown;
+  readonly notice_version?: unknown;
+  readonly notice_sha256?: unknown;
 };
 
 function errorResponse(
@@ -149,7 +155,9 @@ export async function GET() {
     ],
     required_fields: [
       "accept_terms",
-      "accept_privacy"
+      "accept_privacy",
+      "notice_version",
+      "notice_sha256"
     ],
     deferred_fields: [
       "email",
@@ -270,6 +278,11 @@ export async function POST(
       );
     }
 
+    if (body.notice_version !== START_NOTICE_VERSION ||
+        body.notice_sha256 !== START_NOTICE_SHA256) {
+      return errorResponse("NOTICE_VERSION_MISMATCH", 400);
+    }
+
     const subjectId =
       `sub_${randomUUID()}`;
 
@@ -295,7 +308,9 @@ export async function POST(
       subjectId,
       onboardingId,
       sessionId,
-      now
+      now,
+      noticeVersion: START_NOTICE_VERSION,
+      noticeSha256: START_NOTICE_SHA256
     });
 
     const response =
