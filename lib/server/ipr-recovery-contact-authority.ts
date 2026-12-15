@@ -21,6 +21,7 @@ export async function assertRecoveryContactAuthority(
   contact: string
 ): Promise<void> {
 
+  if (process.env.HBCE_PRODUCTION_MODE) throw new Error("PRODUCTION_CONTACT_SCOPE_DENIED");
   const contactUat = process.env.HBCE_CLIENT_UAT === "contacts-only";
   if (process.env.HBCE_CLIENT_UAT === "registration-only") {
     throw new Error("CONTACT_UAT_SCOPE_DENIED");

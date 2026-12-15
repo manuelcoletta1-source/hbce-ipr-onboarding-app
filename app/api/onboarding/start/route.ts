@@ -179,7 +179,7 @@ export async function POST(
   if (uat.kind === "denied") {
     return errorResponse("CLIENT_UAT_CONFIGURATION_HOLD", 503);
   }
-  if (uat.kind === "preview" && request.nextUrl.origin !== uat.origin) {
+  if (uat.kind !== "local" && request.nextUrl.origin !== uat.origin) {
     return errorResponse("ORIGIN_FORBIDDEN", 403);
   }
   try {
@@ -188,7 +188,7 @@ export async function POST(
         request.headers.get(
           "origin"
         ),
-        uat.kind === "preview" ? uat.origin : process.env.HBCE_APP_ORIGIN
+        uat.kind !== "local" ? uat.origin : process.env.HBCE_APP_ORIGIN
       );
     } catch (error) {
       if (

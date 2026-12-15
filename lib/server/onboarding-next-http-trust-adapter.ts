@@ -162,6 +162,9 @@ export class OnboardingNextHttpTrustAdapter {
       input.requestPolicy,
       input.requiredState
     );
+    if (process.env.HBCE_PRODUCTION_MODE) {
+      throw new OnboardingNextHttpTrustAdapterError(403, "Production registration candidate: protected downstream routes denied.");
+    }
     const contactUat = process.env.HBCE_CLIENT_UAT === "contacts-only" ? evaluateUatEnvironment(process.env) : undefined;
     if (contactUat && contactUat.kind !== "preview") throw new OnboardingNextHttpTrustAdapterError(503, "Contact UAT configuration denied.");
 

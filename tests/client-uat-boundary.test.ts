@@ -43,3 +43,26 @@ describe("A123-P5-B contact-only boundary", () => {
     for (const path of ["/api/onboarding/gate-01","/api/ipr-card/issue","/api/onboarding/session/recover","/api/internal/iospace/consume","/api/access/joker-c2"]) expect(allowsUatRequest(path,"POST","contacts-only")).toBe(false);
   });
 });
+
+
+describe("A123-P6-C production registration candidate", () => {
+  const prod = {NODE_ENV:"production", VERCEL:"1", VERCEL_ENV:"production", VERCEL_GIT_COMMIT_REF:"main", HBCE_APP_ORIGIN:"https://hbce-ipr-onboarding-app.vercel.app", HBCE_PRODUCTION_MODE:"registration-candidate", HBCE_PRODUCTION_RELEASE:"APPROVED", DATABASE_URL:"postgresql://fixture:synthetic@ep-super-lab-zaypqbgk.c-2.eu-west-2.aws.neon.tech/neondb?sslmode=require", HBCE_OTP_DEV_ECHO:"false"};
+  it("recognizes the exact production registration configuration", () => expect(evaluateUatEnvironment(prod)).toEqual({kind:"production-registration",origin:prod.HBCE_APP_ORIGIN}));
+  it("denies absent explicit mode", () => expect(evaluateUatEnvironment({...prod,HBCE_PRODUCTION_MODE:undefined}).kind).toBe("denied"));
+  it("denies absent release configuration", () => expect(evaluateUatEnvironment({...prod,HBCE_PRODUCTION_RELEASE:undefined}).kind).toBe("denied"));
+  it("denies held release configuration", () => expect(evaluateUatEnvironment({...prod,HBCE_PRODUCTION_RELEASE:"HOLD"}).kind).toBe("denied"));
+  it("denies the preview database in production", () => expect(evaluateUatEnvironment({...prod,DATABASE_URL:direct}).kind).toBe("denied"));
+  it("denies a different origin", () => expect(evaluateUatEnvironment({...prod,HBCE_APP_ORIGIN:env.VERCEL_BRANCH_URL}).kind).toBe("denied"));
+  it("denies a non-main ref", () => expect(evaluateUatEnvironment({...prod,VERCEL_GIT_COMMIT_REF:UAT_BRANCH}).kind).toBe("denied"));
+  it("denies UAT configuration in production", () => expect(evaluateUatEnvironment({...prod,HBCE_CLIENT_UAT:"contacts-only"}).kind).toBe("denied"));
+  it("denies UAT secrets in production", () => expect(evaluateUatEnvironment({...prod,HBCE_UAT_ALLOWLIST_KEY:"fixture"}).kind).toBe("denied"));
+  it("denies development OTP echo", () => expect(evaluateUatEnvironment({...prod,HBCE_OTP_DEV_ECHO:"true"}).kind).toBe("denied"));
+  it("denies legacy gate preview mode", () => expect(evaluateUatEnvironment({...prod,HBCE_GATE01_PREVIEW:"1"}).kind).toBe("denied"));
+  it("denies production mode on a preview branch", () => expect(evaluateUatEnvironment({...env,HBCE_PRODUCTION_MODE:prod.HBCE_PRODUCTION_MODE}).kind).toBe("denied"));
+  it("requires encrypted database transport", () => expect(evaluateUatEnvironment({...prod,DATABASE_URL:prod.DATABASE_URL.replace("sslmode=require","sslmode=disable")}).kind).toBe("denied"));
+  it("denies unapproved host suffix", () => expect(evaluateUatEnvironment({...prod,DATABASE_URL:prod.DATABASE_URL.replace(".neon.tech", ".neon.tech.example.invalid")}).kind).toBe("denied"));
+  it("production registration scope denies contact, certificates, recovery and runtime", () => {
+    expect(allowsUatRequest("/api/onboarding/start","POST","registration-only")).toBe(true);
+    for (const p of ["/api/onboarding/email/send-code","/api/onboarding/phone/verify-code","/api/onboarding/gate-01","/api/ipr-card/issue","/api/onboarding/session/recover","/api/access/joker-c2","/api/internal/iospace/consume"]) expect(allowsUatRequest(p,"POST","registration-only")).toBe(false);
+  });
+});

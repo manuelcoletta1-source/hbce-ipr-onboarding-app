@@ -5,10 +5,11 @@ import { evaluateUatEnvironment, allowsUatRequest } from "@/lib/client-uat-bound
 export function proxy(request: NextRequest) {
   const state = evaluateUatEnvironment(process.env);
   if (state.kind === "local") return NextResponse.next();
-  if (state.kind !== "preview" || request.nextUrl.origin !== state.origin) {
+  if (state.kind === "denied" || request.nextUrl.origin !== state.origin) {
     return NextResponse.json({error: {code: "CLIENT_UAT_CONFIGURATION_HOLD"}}, {status: 503, headers: {"Cache-Control": "no-store"}});
   }
-  if (!allowsUatRequest(request.nextUrl.pathname, request.method, process.env.HBCE_CLIENT_UAT)) {
+  const mode = state.kind === "production-registration" ? "registration-only" : process.env.HBCE_CLIENT_UAT;
+  if (!allowsUatRequest(request.nextUrl.pathname, request.method, mode)) {
     return NextResponse.json({error: {code: "CLIENT_UAT_SCOPE_HOLD"}}, {status: 403, headers: {"Cache-Control": "no-store"}});
   }
   return NextResponse.next();

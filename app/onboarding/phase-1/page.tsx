@@ -30,7 +30,7 @@ export default async function Phase1Page() {
   if (uat.kind === "preview" && process.env.HBCE_CLIENT_UAT === "contacts-only") {
     return <Phase1Client contactsOnly />;
   }
-  if (uat.kind === "preview") {
+  if (uat.kind === "preview" || uat.kind === "production-registration") {
     return (
       <main className="hbce-container">
         <section className="hbce-card">
