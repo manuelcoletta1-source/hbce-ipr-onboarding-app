@@ -1,7 +1,7 @@
 import "server-only";
+import { fingerprintPublicKey } from "./hbce-ccl-signature-verifier";
 
 import {
-  createHash,
   createPrivateKey,
   createPublicKey
 } from "node:crypto";
@@ -101,12 +101,7 @@ export function resolveProductionGateTrust(
       deny();
     }
 
-    const fingerprint = createHash("sha256")
-      .update(publicKey.export({
-        type: "spki",
-        format: "der"
-      }))
-      .digest("hex");
+    const fingerprint = fingerprintPublicKey("Ed25519", publicKey);
 
     if (fingerprint !== expectedPin) deny();
 
@@ -178,12 +173,7 @@ export function resolveProductionGate01Authority(
       deny();
     }
 
-    const pin = createHash("sha256")
-      .update(createPublicKey(privateKey).export({
-        type: "spki",
-        format: "der"
-      }))
-      .digest("hex");
+    const pin = fingerprintPublicKey("Ed25519", createPublicKey(privateKey));
 
     if (pin !== trust.fingerprint) deny();
 

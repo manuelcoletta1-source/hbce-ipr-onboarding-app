@@ -1,7 +1,7 @@
 import "server-only";
+import { fingerprintPublicKey } from "./hbce-ccl-signature-verifier";
 
 import {
-  createHash,
   createPrivateKey,
   createPublicKey
 } from "node:crypto";
@@ -92,14 +92,7 @@ export function getLabGateVerifier() {
     throw new Error("ISSUER_KEY_INVALID");
   }
 
-  const spki = publicKey.export({
-    type: "spki",
-    format: "der"
-  });
-
-  const fingerprint = createHash("sha256")
-    .update(spki)
-    .digest("hex");
+  const fingerprint = fingerprintPublicKey("Ed25519", publicKey);
 
   if (fingerprint !== expectedPin) {
     throw new Error("ISSUER_TRUST_PIN_MISMATCH");
@@ -175,12 +168,7 @@ export function getGateIssuer() {
     throw new Error("ISSUER_KEY_INVALID");
   }
 
-  const actualPin = createHash("sha256")
-    .update(createPublicKey(privateKey).export({
-      type: "spki",
-      format: "der"
-    }))
-    .digest("hex");
+  const actualPin = fingerprintPublicKey("Ed25519", createPublicKey(privateKey));
 
   if (actualPin !== trusted.fingerprint) {
     throw new Error("ISSUER_SIGNING_KEY_MISMATCH");
