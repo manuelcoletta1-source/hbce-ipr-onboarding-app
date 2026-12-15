@@ -2,6 +2,8 @@ import "server-only";
 
 import {
   createCipheriv,
+  createDecipheriv,
+  timingSafeEqual,
   createHash,
   createHmac,
   randomBytes
@@ -50,10 +52,7 @@ function readKeyId(name: string): string {
   return value;
 }
 
-export function sealVerifiedContact(
-  contact: string,
-  binding: ContactBinding
-) {
+function assertValidContact(contact: string, binding: ContactBinding): void {
   if (
     binding.channel !== "EMAIL" &&
     binding.channel !== "PHONE"
@@ -87,6 +86,14 @@ export function sealVerifiedContact(
   ) {
     throw new Error("CONTACT_EMAIL_INVALID");
   }
+
+}
+
+export function sealVerifiedContact(
+  contact: string,
+  binding: ContactBinding
+) {
+  assertValidContact(contact, binding);
 
   for (const id of [
     binding.contactRecordId,
@@ -203,5 +210,69 @@ export function sealVerifiedContact(
     plaintext.fill(0);
     custodyKey.fill(0);
     lookupKey?.fill(0);
+  }
+}
+
+
+function decodeContactComponent(value: unknown, min: number, max: number): Buffer {
+  if (typeof value !== "string" || value.length > Math.ceil(max * 4 / 3) ||
+      !/^[A-Za-z0-9_-]+$/.test(value)) throw new Error("CONTACT_COMPONENT_INVALID");
+  const bytes = Buffer.from(value, "base64url");
+  if (bytes.length < min || bytes.length > max || bytes.toString("base64url") !== value) {
+    throw new Error("CONTACT_COMPONENT_INVALID");
+  }
+  return bytes;
+}
+
+// Current configured key pair only. No plaintext is returned or logged.
+// This authenticates local custody, not OTP provenance or a CCL signature.
+export function authenticateSealedContact(
+  binding: ContactBinding,
+  sealed: ReturnType<typeof sealVerifiedContact>
+): boolean {
+  let custodyKey: Buffer | undefined;
+  let lookupKey: Buffer | undefined;
+  let chunk: Buffer | undefined;
+  let tail: Buffer | undefined;
+  let plaintext: Buffer | undefined;
+  try {
+    const keyId = readKeyId("HBCE_CONTACT_CUSTODY_KEY_ID");
+    const lookupKeyId = readKeyId("HBCE_CONTACT_LOOKUP_KEY_ID");
+    if (sealed.cryptoProfile !== CONTACT_CRYPTO_PROFILE ||
+        sealed.keyId !== keyId || sealed.lookupKeyId !== lookupKeyId || keyId === lookupKeyId ||
+        !/^[0-9a-f]{64}$/.test(sealed.envelopeSha256) ||
+        !/^[0-9a-f]{64}$/.test(sealed.lookupDigest) ||
+        typeof sealed.encryptedEnvelope !== "string" ||
+        Buffer.byteLength(sealed.encryptedEnvelope, "utf8") > 16384) return false;
+    if (createHash("sha256").update(sealed.encryptedEnvelope, "utf8").digest("hex") !== sealed.envelopeSha256) return false;
+    const parsed: unknown = JSON.parse(sealed.encryptedEnvelope);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return false;
+    const e = parsed as Record<string, unknown>;
+    const aad = stableStringify({profile: CONTACT_CRYPTO_PROFILE, keyId, ...binding});
+    if (e.profile !== CONTACT_CRYPTO_PROFILE || e.keyId !== keyId || e.aad !== aad ||
+        sealed.encryptedEnvelope !== stableStringify({profile:e.profile,keyId:e.keyId,aad:e.aad,nonce:e.nonce,authTag:e.authTag,ciphertext:e.ciphertext})) return false;
+    const nonce = decodeContactComponent(e.nonce, 12, 12);
+    const tag = decodeContactComponent(e.authTag, 16, 16);
+    const ciphertext = decodeContactComponent(e.ciphertext, 1, 1024);
+    custodyKey = readKey("HBCE_CONTACT_CUSTODY_KEY");
+    lookupKey = readKey("HBCE_CONTACT_LOOKUP_KEY");
+    if (custodyKey.equals(lookupKey)) return false;
+    const decipher = createDecipheriv("aes-256-gcm", custodyKey, nonce, {authTagLength:16});
+    decipher.setAAD(Buffer.from(aad, "utf8"));
+    decipher.setAuthTag(tag);
+    chunk = decipher.update(ciphertext);
+    tail = decipher.final();
+    plaintext = Buffer.concat([chunk, tail]);
+    const contact = new TextDecoder("utf-8", {fatal:true,ignoreBOM:true}).decode(plaintext);
+    assertValidContact(contact, binding);
+    const expected = createHmac("sha256", lookupKey).update(stableStringify({
+      domain:"HBCE-CONTACT-LOOKUP-v1",lookupKeyId,channel:binding.channel,
+      subjectId:binding.subjectId,onboardingId:binding.onboardingId,contact
+    }), "utf8").digest();
+    return timingSafeEqual(expected, Buffer.from(sealed.lookupDigest,"hex"));
+  } catch { return false; }
+  finally {
+    plaintext?.fill(0); chunk?.fill(0); tail?.fill(0);
+    custodyKey?.fill(0); lookupKey?.fill(0);
   }
 }

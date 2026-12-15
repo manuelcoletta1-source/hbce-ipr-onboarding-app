@@ -2,13 +2,13 @@ import "server-only";
 import {neon} from "@neondatabase/serverless";
 import {stableStringify} from "../ipr-certificate-chain";
 import {digestRefSha256} from "./hbce-ccl-signing-input";
-import {CONTACT_CRYPTO_PROFILE} from "./ipr-contact-crypto";
+import {CONTACT_CRYPTO_PROFILE,authenticateSealedContact} from "./ipr-contact-crypto";
 import {evaluateUatEnvironment,isApprovedUatDatabase,isContactPilotApproved} from "../client-uat-boundary";
 import type {OnboardingSessionAuthority} from "./onboarding-session-authority";
 import {createOnboardingSessionEventPayloadSha256,createOnboardingSessionEventHash,isSha256LowerHex} from "./onboarding-session-event-crypto";
 
-// Read-only integrity observation, not C01 issuance, GCM authentication,
-// source authentication, or full historical replay.
+// Read-only local custody authentication and integrity observation.
+// Not C01 issuance, OTP provenance, or full historical replay.
 type Row = Record<string,unknown>;
 const id=(v:unknown):v is string=>typeof v==="string"&&/^[A-Za-z0-9._:-]{1,160}$/.test(v);
 function field(r:Row,k:string):string {
@@ -65,6 +65,11 @@ export async function verifyContactEvidenceRows(
       if(enc.aad!==aad||enc.profile!==CONTACT_CRYPTO_PROFILE||enc.keyId!==keyId||
          !canonicalB64(enc.nonce,12,12)||!canonicalB64(enc.authTag,16,16)||!canonicalB64(enc.ciphertext,1,1024)||
          envelope!==stableStringify({profile:enc.profile,keyId:enc.keyId,aad:enc.aad,nonce:enc.nonce,authTag:enc.authTag,ciphertext:enc.ciphertext}))return false;
+      if(!authenticateSealedContact({contactRecordId:contactId,subjectId:authority.subjectId,
+        onboardingId:authority.onboardingId,sessionId:sourceId,eventId,channel,
+        verificationEvidenceSha256:evidence,verifiedAt},{cryptoProfile:CONTACT_CRYPTO_PROFILE,
+        keyId,lookupKeyId:field(r,"lookup_key_id"),lookupDigest:field(r,"lookup_digest"),
+        encryptedEnvelope:envelope,envelopeSha256:envelopeDigest}))return false;
       const rebuilt=await createOnboardingSessionEventPayloadSha256({eventId,sessionId:sourceId,eventType,occurredAt,
         payload:{kind:email?"HBCE_EMAIL_VERIFIED_V1":"HBCE_PHONE_VERIFIED_V1",channel:email?"EMAIL_OTP":"SMS_OTP",
           verificationEvidenceSha256:evidence,contactRecordId:contactId,contactEnvelopeSha256:envelopeDigest}});
@@ -91,6 +96,7 @@ export async function readPilotContactEvidence(authority:OnboardingSessionAuthor
   const rows=await sql`
     SELECT vc.channel,vc.session_id,vc.event_id,vc.contact_record_id,vc.key_id,vc.crypto_profile,
       vc.subject_id,vc.onboarding_id,vc.verification_evidence_sha256,vc.encrypted_envelope,vc.envelope_sha256,
+      vc.lookup_key_id,vc.lookup_digest,
       to_char(vc.verified_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS verified_at,
       to_char(e.occurred_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS occurred_at,
       to_char(t.issued_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS rotation_at,
