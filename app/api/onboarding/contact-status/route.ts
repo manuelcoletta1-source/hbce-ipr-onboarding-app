@@ -17,6 +17,8 @@ import {
   OnboardingSessionRuntimeOrchestrator
 } from "@/lib/server/onboarding-session-runtime";
 
+import {readPilotContactEvidence} from "@/lib/server/hbce-contact-evidence-reader";
+
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
@@ -60,6 +62,11 @@ export async function GET(request: NextRequest) {
     });
 
     if (authority.issuedState !== "CONTACT_VERIFIED") {
+      return reply(false, 403);
+    }
+
+    if (process.env.HBCE_CLIENT_UAT &&
+        !await readPilotContactEvidence(authority)) {
       return reply(false, 403);
     }
 

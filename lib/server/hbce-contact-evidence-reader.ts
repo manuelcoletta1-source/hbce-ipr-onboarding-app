@@ -1,0 +1,127 @@
+import "server-only";
+import {neon} from "@neondatabase/serverless";
+import {stableStringify} from "../ipr-certificate-chain";
+import {digestRefSha256} from "./hbce-ccl-signing-input";
+import {CONTACT_CRYPTO_PROFILE} from "./ipr-contact-crypto";
+import {evaluateUatEnvironment,isApprovedUatDatabase,isContactPilotApproved} from "../client-uat-boundary";
+import type {OnboardingSessionAuthority} from "./onboarding-session-authority";
+import {createOnboardingSessionEventPayloadSha256,createOnboardingSessionEventHash,isSha256LowerHex} from "./onboarding-session-event-crypto";
+
+// Read-only integrity observation, not C01 issuance, GCM authentication,
+// source authentication, or full historical replay.
+type Row = Record<string,unknown>;
+const id=(v:unknown):v is string=>typeof v==="string"&&/^[A-Za-z0-9._:-]{1,160}$/.test(v);
+function field(r:Row,k:string):string {
+  const v=r[k]; if(typeof v!=="string") throw new Error("EVIDENCE_FIELD_INVALID"); return v;
+}
+function iso(v:string):boolean {
+  const t=new Date(v);return Number.isFinite(t.getTime())&&t.toISOString()===v;
+}
+function canonicalB64(v:unknown,minimum:number,maximum:number):boolean {
+  if(typeof v!=="string"||!/^[A-Za-z0-9_-]+$/.test(v))return false;
+  const b=Buffer.from(v,"base64url");
+  return b.length>=minimum&&b.length<=maximum&&b.toString("base64url")===v;
+}
+
+export async function verifyContactEvidenceRows(
+  authority:OnboardingSessionAuthority,rows:readonly Row[]
+):Promise<boolean>{
+  try {
+    if(authority.issuedState!=="CONTACT_VERIFIED"||rows.length!==2)return false;
+    const channels=new Set<string>(),events=new Set<string>();
+    let source:string|undefined,rotation:string|undefined;
+    const links=new Map<number,{hash:string;previous:string}>();
+    for(const r of rows){
+      const channel=field(r,"channel");
+      if((channel!=="EMAIL"&&channel!=="PHONE")||channels.has(channel))return false;
+      channels.add(channel);
+      const email=channel==="EMAIL";
+      const eventType=email?"EMAIL_VERIFIED":"PHONE_VERIFIED";
+      const sourceId=field(r,"source_session_id");
+      const eventId=field(r,"event_id");
+      const contactId=field(r,"contact_record_id");
+      const keyId=field(r,"key_id");
+      if(![sourceId,eventId,contactId,keyId,authority.subjectId,authority.onboardingId,authority.sessionId].every(id)||
+         sourceId===authority.sessionId||(source!==undefined&&source!==sourceId)||events.has(eventId)||
+         contactId!=="contact_"+eventId||r.session_id!==sourceId||r.target_session_id!==authority.sessionId||
+         r.subject_id!==authority.subjectId||r.onboarding_id!==authority.onboardingId||r.event_type!==eventType||
+         r.crypto_profile!==CONTACT_CRYPTO_PROFILE)return false;
+      source=sourceId;events.add(eventId);
+      const verifiedAt=field(r,"verified_at"),occurredAt=field(r,"occurred_at"),rotationAt=field(r,"rotation_at");
+      if(![verifiedAt,occurredAt,rotationAt].every(iso)||verifiedAt>occurredAt||occurredAt>rotationAt||
+         (rotation!==undefined&&rotation!==rotationAt))return false;
+      rotation=rotationAt;
+      const evidence=field(r,"verification_evidence_sha256"),envelopeDigest=field(r,"envelope_sha256");
+      const payloadDigest=field(r,"event_payload_sha256"),eventHash=field(r,"event_hash"),previous=field(r,"previous_event_hash");
+      if(![evidence,envelopeDigest,payloadDigest,eventHash,previous].every(isSha256LowerHex)||previous!==r.predecessor_hash)return false;
+      const envelope=field(r,"encrypted_envelope");
+      if(Buffer.byteLength(envelope,"utf8")>16384||digestRefSha256(Buffer.from(envelope,"utf8")).value!==envelopeDigest)return false;
+      const parsed:unknown=JSON.parse(envelope);
+      if(!parsed||typeof parsed!=="object"||Array.isArray(parsed))return false;
+      const enc=parsed as Row;
+      const aad=stableStringify({profile:CONTACT_CRYPTO_PROFILE,keyId,contactRecordId:contactId,
+        subjectId:authority.subjectId,onboardingId:authority.onboardingId,sessionId:sourceId,eventId,channel,
+        verificationEvidenceSha256:evidence,verifiedAt});
+      if(enc.aad!==aad||enc.profile!==CONTACT_CRYPTO_PROFILE||enc.keyId!==keyId||
+         !canonicalB64(enc.nonce,12,12)||!canonicalB64(enc.authTag,16,16)||!canonicalB64(enc.ciphertext,1,1024)||
+         envelope!==stableStringify({profile:enc.profile,keyId:enc.keyId,aad:enc.aad,nonce:enc.nonce,authTag:enc.authTag,ciphertext:enc.ciphertext}))return false;
+      const rebuilt=await createOnboardingSessionEventPayloadSha256({eventId,sessionId:sourceId,eventType,occurredAt,
+        payload:{kind:email?"HBCE_EMAIL_VERIFIED_V1":"HBCE_PHONE_VERIFIED_V1",channel:email?"EMAIL_OTP":"SMS_OTP",
+          verificationEvidenceSha256:evidence,contactRecordId:contactId,contactEnvelopeSha256:envelopeDigest}});
+      const seqText=field(r,"event_seq");
+      const seq=Number(seqText);
+      if(!Number.isSafeInteger(seq)||seq<1||String(seq)!==seqText||links.has(seq)||rebuilt!==payloadDigest)return false;
+      if(await createOnboardingSessionEventHash({eventSeq:seq,previousEventHash:previous,eventPayloadSha256:rebuilt})!==eventHash)return false;
+      links.set(seq,{hash:eventHash,previous});
+    }
+    for(const [seq,link] of links){
+      const predecessor=links.get(seq-1);
+      if(predecessor&&predecessor.hash!==link.previous)return false;
+    }
+    return channels.size===2;
+  }catch{return false;}
+}
+
+export async function readPilotContactEvidence(authority:OnboardingSessionAuthority):Promise<boolean>{
+  const url=process.env.DATABASE_URL;
+  if(process.env.HBCE_CLIENT_UAT!=="contacts-only"||!isContactPilotApproved()||
+     evaluateUatEnvironment(process.env).kind!=="preview"||!url||!isApprovedUatDatabase(url)||
+     authority.issuedState!=="CONTACT_VERIFIED")return false;
+  const sql=neon(url);
+  const rows=await sql`
+    SELECT vc.channel,vc.session_id,vc.event_id,vc.contact_record_id,vc.key_id,vc.crypto_profile,
+      vc.subject_id,vc.onboarding_id,vc.verification_evidence_sha256,vc.encrypted_envelope,vc.envelope_sha256,
+      to_char(vc.verified_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS verified_at,
+      to_char(e.occurred_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS occurred_at,
+      to_char(t.issued_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS rotation_at,
+      s.session_id AS source_session_id,t.session_id AS target_session_id,
+      e.event_type,e.event_seq::text AS event_seq,e.event_payload_sha256,e.event_hash,e.previous_event_hash,
+      prev.event_hash AS predecessor_hash
+    FROM hbce_onboarding_sessions t
+    JOIN hbce_onboarding_sessions s ON s.session_id=t.rotated_from_session_id
+      AND s.subject_id=t.subject_id AND s.onboarding_id=t.onboarding_id
+    JOIN hbce_onboardings o ON o.onboarding_id=t.onboarding_id AND o.subject_id=t.subject_id
+    JOIN hbce_ipr_verified_contacts vc ON vc.session_id=s.session_id AND vc.subject_id=s.subject_id AND vc.onboarding_id=s.onboarding_id
+    JOIN hbce_onboarding_session_events e ON e.event_id=vc.event_id AND e.session_id=s.session_id
+    JOIN hbce_onboarding_session_events prev ON prev.session_id=e.session_id AND prev.event_seq=e.event_seq-1
+    WHERE t.session_id=${authority.sessionId} AND t.subject_id=${authority.subjectId} AND t.onboarding_id=${authority.onboardingId}
+      AND t.issued_state='CONTACT_VERIFIED' AND s.issued_state='STARTED' AND o.revocation_state='clear'
+      AND s.issued_at<=t.issued_at AND t.issued_at<=statement_timestamp() AND t.absolute_expires_at>statement_timestamp()
+      AND vc.verified_at>=s.issued_at AND vc.verified_at<=e.occurred_at AND e.occurred_at<=t.issued_at
+      AND date_trunc('milliseconds',vc.verified_at)=vc.verified_at
+      AND date_trunc('milliseconds',e.occurred_at)=e.occurred_at
+      AND date_trunc('milliseconds',t.issued_at)=t.issued_at
+      AND EXISTS (SELECT 1 FROM hbce_onboarding_session_events c
+        JOIN hbce_onboarding_session_events r ON r.session_id=c.session_id AND r.event_seq=c.event_seq+1
+          AND r.previous_event_hash=c.event_hash AND r.event_type='SESSION_ROTATED' AND r.occurred_at=t.issued_at
+        WHERE c.session_id=s.session_id AND c.event_type='CONTACT_VERIFIED' AND c.occurred_at=t.issued_at AND c.event_seq>e.event_seq)
+      AND EXISTS (SELECT 1 FROM hbce_onboarding_session_events g WHERE g.session_id=t.session_id AND g.event_seq=0
+        AND g.event_type='SESSION_CREATED' AND g.occurred_at=t.issued_at AND g.previous_event_hash IS NULL)
+      AND NOT EXISTS (SELECT 1 FROM hbce_onboarding_session_events x WHERE x.session_id=t.session_id
+        AND x.event_type IN ('SESSION_REVOKED','SESSION_ROTATED','SESSION_EXPIRED'))
+      AND NOT EXISTS (SELECT 1 FROM hbce_onboarding_session_events x WHERE x.session_id=s.session_id
+        AND x.event_type IN ('SESSION_REVOKED','SESSION_EXPIRED'))
+    LIMIT 3
+  `;
+  return verifyContactEvidenceRows(authority,rows);
+}
