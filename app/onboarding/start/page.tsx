@@ -114,6 +114,42 @@ export default function OnboardingStartPage() {
         </article>
       </section>
 
+      <section className="hbce-section" aria-labelledby="hbce-product-status">
+        <article className="hbce-card hbce-card--soft">
+          <p className="hbce-kicker">HBCE · ENGINEERING STATUS</p>
+          <h2 id="hbce-product-status">Integrazione del prodotto</h2>
+          <p>Checkpoint documentale del 15 dicembre 2026. Non è una verifica
+            in tempo reale, un certificato o un’autorizzazione.</p>
+          <div className="hbce-grid hbce-grid--2">
+            {[
+              ["MATRIX-SIX", "Build candidata PASS"],
+              ["SHA-256 · Ed25519", "Integrati nel candidato"],
+              ["ML-DSA-65 · ML-KEM-768", "Test delle primitive PASS"],
+              ["CCL · Crypto-agility", "Parziale"],
+              ["Registrazione persistente", "PASS in Preview protetta"],
+              ["Verifica contatti", "HOLD"],
+              ["Sei gate IPR V4.1 + C07", "Da completare"],
+              ["PQM · Memoria post-quantistica", "Da implementare"],
+              ["BCM", "Da qualificare"],
+              ["JOKER-C2 Personal", "HOLD"],
+              ["Integrazione sul dominio ufficiale", "HOLD"]
+            ].map(([label, status]) => (
+              <div className="hbce-card" key={label}>
+                <h3>{label}</h3>
+                <p>{status}</p>
+              </div>
+            ))}
+          </div>
+          <p className="hbce-small">Baseline P6-O: 1.327 test, 103 suite,
+            349 sorgenti verificati. Non costituisce una certificazione di produzione.</p>
+          <div className="hbce-actions">
+            <a className="hbce-btn" href="https://github.com/manuelcoletta1-source/hbce-ipr-onboarding-app">Sorgente applicazione IPR</a>
+            <a className="hbce-btn" href="https://github.com/manuelcoletta1-source/hbce-ipr-onboarding-app/commit/ef76334d9a36250cf067ea66a433746d17e97fb9">Revisione verificata</a>
+            <a className="hbce-btn" href="https://manuelcoletta1-source.github.io/hbce-ipr-onboarding-app/">Documentazione pubblica (legacy)</a>
+          </div>
+        </article>
+      </section>
+
       <section className="hbce-section">
         <BoundaryNotice title="Protezione dei dati">
           {PRIVACY_BOUNDARY_TEXT}
