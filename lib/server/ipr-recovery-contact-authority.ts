@@ -109,6 +109,7 @@ export async function assertRecoveryContactAuthority(
   if (rows.length === 0) {
     return;
   }
+  if (contactUat) throw new Error("PILOT_RECOVERY_NOT_QUALIFIED");
 
   const row = rows[0];
 

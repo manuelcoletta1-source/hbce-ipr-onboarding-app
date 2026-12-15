@@ -36,6 +36,8 @@ import {
 } from "../lib/server/onboarding-session-event-crypto";
 
 import {createHash} from "node:crypto";
+import {CONTACT_OBJECT_PROFILE,authenticateContactObject} from "../lib/server/hbce-contact-object-custody";
+import {withPilotContactKek} from "../lib/server/hbce-contact-pilot-kek";
 
 const at="2026-12-15T17:10:00.000Z";
 const evidence="a".repeat(64);
@@ -127,47 +129,26 @@ describe("P7-E client contact custody",()=>{
       h.transaction.mockImplementation(async(statements)=>{
         expect(statements).toHaveLength(4);
 
-        const event=statements[1];
-        const custody=statements[2];
-        const binding=statements[3];
-
-        if(!event||!custody||!binding)
-          throw new Error("Expected atomic custody statements");
-
-        expect(custody.query).toContain(
-          "INSERT INTO hbce_ipr_verified_contacts"
-        );
-
-        expect(binding.query).toContain(
-          "atomic_binding_confirmed"
-        );
-
-        const p=custody.parameters;
-        const envelope=String(p[10]);
-        const envelopeDigest=String(p[11]);
-
-        expect(envelope).not.toContain(
-          input.verifiedContact!.contact
-        );
-
-        expect(createHash("sha256")
-          .update(envelope,"utf8").digest("hex"))
-          .toBe(envelopeDigest);
-
-        const eventId=String(event.parameters[1]);
-
-        const expected=await createOnboardingSessionEventPayloadSha256({
-          eventId,
-          sessionId:input.sessionId,
-          eventType,
-          occurredAt:at,
-          payload:{
-            ...input.payload,
-            contactRecordId:String(p[0]),
-            contactEnvelopeSha256:envelopeDigest
-          }
-        });
-
+        const event=statements[1],evidence=statements[2],custody=statements[3];
+        if(!event||!evidence||!custody)throw Error("Expected object custody statements");
+        expect(evidence.query).toContain("INSERT INTO hbce_contact_object_evidence");
+        expect(custody.query).toContain("INSERT INTO hbce_contact_object_private");
+        expect(statements.every(st=>!st.query.includes("INSERT INTO hbce_ipr_verified_contacts"))).toBe(true);
+        const p=evidence.parameters,m=custody.parameters;
+        const objectId=String(p[0]),scopeId=String(p[1]),contactId=String(p[2]),eventId=String(event.parameters[1]);
+        const bindingSha256=String(p[10]),ciphertextSha256=String(p[11]);
+        const payload=String(m[4]),wrappedDek=String(m[5]);
+        expect(payload).not.toContain(input.verifiedContact!.contact);
+        expect(createHash("sha256").update(payload,"utf8").digest("hex")).toBe(ciphertextSha256);
+        expect(m.slice(0,3)).toEqual([objectId,scopeId,ciphertextSha256]);
+        expect(withPilotContactKek(scopeId,kek=>kek.keyId===m[3]&&authenticateContactObject({
+          scopeId,objectId,contactRecordId:contactId,subjectId:String(p[3]),onboardingId:String(p[4]),
+          sessionId:input.sessionId,eventId,channel:eventType==="EMAIL_VERIFIED"?"EMAIL":"PHONE",
+          verificationEvidenceSha256:String(p[9]),verifiedAt:String(p[12])},
+          {profile:CONTACT_OBJECT_PROFILE,objectId,bindingSha256,ciphertextSha256},{payload,wrappedDek},kek))).toBe(true);
+        const expected=await createOnboardingSessionEventPayloadSha256({eventId,sessionId:input.sessionId,eventType,occurredAt:at,
+          payload:{...input.payload,contactRecordId:contactId,contactObjectId:objectId,contactBindingSha256:bindingSha256,
+            contactCiphertextSha256:ciphertextSha256,contactProfile:CONTACT_OBJECT_PROFILE}});
         expect(event.parameters[3]).toBe(expected);
 
         return [
@@ -183,8 +164,8 @@ describe("P7-E client contact custody",()=>{
             occurred_at:at,
             created_at:at
           }],
-          [{contact_record_id:p[0]}],
-          [{atomic_binding_confirmed:1}]
+          [{object_id:objectId}],
+          [{object_id:objectId}]
         ];
       });
 
@@ -272,7 +253,8 @@ describe("P7-E client contact custody",()=>{
 
     const sql=call[0][1]?.query;
 
-    expect(sql).toContain("hbce_ipr_verified_contacts");
+    expect(sql).toContain("hbce_contact_object_evidence");
+    expect(sql).toContain("hbce_contact_object_private");
     expect(sql).toContain("count(DISTINCT vc.channel)");
   });
 

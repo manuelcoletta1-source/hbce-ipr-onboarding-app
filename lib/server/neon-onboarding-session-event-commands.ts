@@ -10,6 +10,8 @@ import {
 } from "./ipr-contact-crypto";
 
 import { neon } from "@neondatabase/serverless";
+import {sealContactObject,type ContactObjectBinding} from "./hbce-contact-object-custody";
+import {withPilotContactKek} from "./hbce-contact-pilot-kek";
 
 import {
   OnboardingSessionEventCryptoError,
@@ -541,7 +543,7 @@ JOIN inserted_new_session_created AS created
      session.session_id
 `;
 
-const ROTATE_CONTACT_VERIFIED_SQL = `
+function rotateContactVerifiedSql(custodyEligibility:string):string { return `
 WITH source_session AS (
   SELECT
     session_id,
@@ -621,76 +623,7 @@ eligible AS (
         AND phone_event.event_type =
             'PHONE_VERIFIED'
     )
-    AND (
-      SELECT count(DISTINCT vc.channel)
-      FROM hbce_ipr_verified_contacts vc
-      JOIN hbce_onboarding_session_events ve
-        ON ve.event_id = vc.event_id
-       AND ve.session_id = vc.session_id
-      WHERE vc.session_id =
-            source_session.session_id
-        AND vc.onboarding_id =
-            source_session.onboarding_id
-        AND vc.subject_id =
-            source_session.subject_id
-        AND vc.verified_at <= $4::timestamptz
-        AND ve.occurred_at <= $4::timestamptz
-        AND (
-          (
-            vc.channel = 'EMAIL'
-            AND ve.event_type = 'EMAIL_VERIFIED'
-          )
-          OR
-          (
-            vc.channel = 'PHONE'
-            AND ve.event_type = 'PHONE_VERIFIED'
-          )
-        )
-    ) = 2
-    AND NOT EXISTS (
-      SELECT 1
-      FROM hbce_ipr_recovery_consumptions rc
-      JOIN hbce_ipr_recovery_authorizations ra
-        ON ra.authorization_id =
-           rc.authorization_id
-      WHERE rc.recovery_session_id =
-            source_session.session_id
-        AND (
-          ra.expires_at <= statement_timestamp()
-          OR ra.expires_at <= $4::timestamptz
-          OR ra.subject_id <>
-             source_session.subject_id
-          OR ra.onboarding_id <>
-             source_session.onboarding_id
-          OR NOT EXISTS (
-            SELECT 1
-            FROM hbce_ipr_verified_contacts vc
-            WHERE vc.session_id =
-                  source_session.session_id
-              AND vc.channel = 'EMAIL'
-              AND vc.lookup_key_id =
-                  ra.lookup_key_id
-              AND vc.lookup_digest =
-                  ra.expected_email_digest
-              AND vc.verified_at >= rc.consumed_at
-              AND vc.verified_at <= $4::timestamptz
-          )
-          OR NOT EXISTS (
-            SELECT 1
-            FROM hbce_ipr_verified_contacts vc
-            WHERE vc.session_id =
-                  source_session.session_id
-              AND vc.channel = 'PHONE'
-              AND vc.lookup_key_id =
-                  ra.lookup_key_id
-              AND vc.lookup_digest =
-                  ra.expected_phone_digest
-              AND vc.verified_at >= rc.consumed_at
-              AND vc.verified_at <= $4::timestamptz
-          )
-        )
-    )
-    AND EXISTS (
+${custodyEligibility}    AND EXISTS (
       SELECT 1
       FROM hbce_onboardings o
       WHERE o.onboarding_id =
@@ -887,7 +820,92 @@ FROM inserted_new_session AS session
 JOIN inserted_new_session_created AS created
   ON created.session_id =
      session.session_id
-`
+`; }
+const ROTATE_CONTACT_VERIFIED_SQL = rotateContactVerifiedSql(`    AND (
+      SELECT count(DISTINCT vc.channel)
+      FROM hbce_ipr_verified_contacts vc
+      JOIN hbce_onboarding_session_events ve
+        ON ve.event_id = vc.event_id
+       AND ve.session_id = vc.session_id
+      WHERE vc.session_id =
+            source_session.session_id
+        AND vc.onboarding_id =
+            source_session.onboarding_id
+        AND vc.subject_id =
+            source_session.subject_id
+        AND vc.verified_at <= $4::timestamptz
+        AND ve.occurred_at <= $4::timestamptz
+        AND (
+          (
+            vc.channel = 'EMAIL'
+            AND ve.event_type = 'EMAIL_VERIFIED'
+          )
+          OR
+          (
+            vc.channel = 'PHONE'
+            AND ve.event_type = 'PHONE_VERIFIED'
+          )
+        )
+    ) = 2
+    AND NOT EXISTS (
+      SELECT 1
+      FROM hbce_ipr_recovery_consumptions rc
+      JOIN hbce_ipr_recovery_authorizations ra
+        ON ra.authorization_id =
+           rc.authorization_id
+      WHERE rc.recovery_session_id =
+            source_session.session_id
+        AND (
+          ra.expires_at <= statement_timestamp()
+          OR ra.expires_at <= $4::timestamptz
+          OR ra.subject_id <>
+             source_session.subject_id
+          OR ra.onboarding_id <>
+             source_session.onboarding_id
+          OR NOT EXISTS (
+            SELECT 1
+            FROM hbce_ipr_verified_contacts vc
+            WHERE vc.session_id =
+                  source_session.session_id
+              AND vc.channel = 'EMAIL'
+              AND vc.lookup_key_id =
+                  ra.lookup_key_id
+              AND vc.lookup_digest =
+                  ra.expected_email_digest
+              AND vc.verified_at >= rc.consumed_at
+              AND vc.verified_at <= $4::timestamptz
+          )
+          OR NOT EXISTS (
+            SELECT 1
+            FROM hbce_ipr_verified_contacts vc
+            WHERE vc.session_id =
+                  source_session.session_id
+              AND vc.channel = 'PHONE'
+              AND vc.lookup_key_id =
+                  ra.lookup_key_id
+              AND vc.lookup_digest =
+                  ra.expected_phone_digest
+              AND vc.verified_at >= rc.consumed_at
+              AND vc.verified_at <= $4::timestamptz
+          )
+        )
+    )
+`);
+const PILOT_ROTATE_CONTACT_VERIFIED_SQL = rotateContactVerifiedSql(`    AND (
+      SELECT count(DISTINCT vc.channel)
+      FROM hbce_contact_object_evidence vc
+      JOIN hbce_contact_object_private p ON p.object_id=vc.object_id
+        AND p.scope_id=vc.scope_id AND p.ciphertext_sha256=vc.ciphertext_sha256
+      JOIN hbce_onboarding_session_events ve ON ve.event_id=vc.event_id AND ve.session_id=vc.session_id
+      WHERE vc.session_id=source_session.session_id AND vc.onboarding_id=source_session.onboarding_id
+        AND vc.subject_id=source_session.subject_id AND vc.scope_id=source_session.onboarding_id
+        AND vc.verified_at<=$4::timestamptz AND ve.occurred_at<=$4::timestamptz
+        AND ((vc.channel='EMAIL' AND ve.event_type='EMAIL_VERIFIED') OR (vc.channel='PHONE' AND ve.event_type='PHONE_VERIFIED'))
+    ) = 2
+    -- Historical recovery retains its original custody path. No mixed profile.
+    AND NOT EXISTS (SELECT 1 FROM hbce_ipr_recovery_consumptions rc WHERE rc.recovery_session_id=source_session.session_id)
+    AND NOT EXISTS (SELECT 1 FROM hbce_ipr_verified_contacts vc WHERE vc.session_id=source_session.session_id)
+`);
 
 let defaultExecutor:
   OnboardingSessionDatabaseExecutor | null = null;
@@ -2234,7 +2252,7 @@ export class NeonOnboardingSessionEventCommands
           ? "EMAIL"
           : "PHONE";
 
-      const sealed = contact
+      const sealed = contact && !pilotCustody
         ? sealVerifiedContact(contact.contact, {
             contactRecordId,
             subjectId: contact.subjectId,
@@ -2248,13 +2266,24 @@ export class NeonOnboardingSessionEventCommands
           })
         : null;
 
+      const objectBinding:ContactObjectBinding|null = pilotCustody && contact ? {
+        scopeId:contact.onboardingId,objectId:`object_${eventId}`,contactRecordId,
+        subjectId:contact.subjectId,onboardingId:contact.onboardingId,sessionId:input.sessionId,eventId,channel,
+        verificationEvidenceSha256:contact.evidenceSha256,verifiedAt:contact.verifiedAt
+      } : null;
+      const object = objectBinding && contact ? withPilotContactKek(objectBinding.scopeId,kek=>({
+        ...sealContactObject(contact.contact,objectBinding,kek),kekId:kek.keyId
+      })) : null;
       const eventPayloadSha256 =
         await createOnboardingSessionEventPayloadSha256({
           eventId,
           sessionId: input.sessionId,
           eventType: input.eventType,
           occurredAt: input.occurredAt,
-          payload: sealed
+          payload: object ? {...input.payload,contactRecordId,
+            contactObjectId:object.evidence.objectId,contactBindingSha256:object.evidence.bindingSha256,
+            contactCiphertextSha256:object.evidence.ciphertextSha256,contactProfile:object.evidence.profile
+          } : sealed
             ? {
                 ...input.payload,
                 contactRecordId,
@@ -2283,6 +2312,18 @@ export class NeonOnboardingSessionEventCommands
                 input.createdAt
               ]
             },
+            ...(object && objectBinding ? [{
+              query: `INSERT INTO hbce_contact_object_evidence (object_id,scope_id,contact_record_id,subject_id,onboarding_id,session_id,event_id,channel,profile,verification_evidence_sha256,binding_sha256,ciphertext_sha256,verified_at)
+                VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13::timestamptz) RETURNING object_id`,
+              parameters:[objectBinding.objectId,objectBinding.scopeId,contactRecordId,objectBinding.subjectId,
+                objectBinding.onboardingId,input.sessionId,eventId,channel,object.evidence.profile,
+                objectBinding.verificationEvidenceSha256,object.evidence.bindingSha256,object.evidence.ciphertextSha256,objectBinding.verifiedAt]
+            },{
+              query: `INSERT INTO hbce_contact_object_private (object_id,scope_id,ciphertext_sha256,kek_id,payload,wrapped_dek)
+                VALUES ($1,$2,$3,$4,$5,$6) RETURNING object_id`,
+              parameters:[objectBinding.objectId,objectBinding.scopeId,object.evidence.ciphertextSha256,object.kekId,
+                object.privateMaterial.payload,object.privateMaterial.wrappedDek]
+            }] : []),
             ...(sealed && contact ? [{
               query: `
                 INSERT INTO hbce_ipr_verified_contacts (
@@ -2379,6 +2420,9 @@ export class NeonOnboardingSessionEventCommands
         );
       }
 
+      if (object && (results[2]?.[0]?.object_id!==object.evidence.objectId||results[3]?.[0]?.object_id!==object.evidence.objectId)) {
+        throw new OnboardingSessionEventCommandError("EVENT_COMMAND_DENIED","Contact object persistence unconfirmed.");
+      }
       if (
         sealed &&
         results[2]?.[0]?.contact_record_id !==
@@ -2626,9 +2670,8 @@ async rotateToContactVerified(
             },
             {
               query:
-                (contactPilotCustodyRequired() || recoveryPreviewEnabled())
-                  ? ROTATE_CONTACT_VERIFIED_SQL
-                  : LEGACY_ROTATE_CONTACT_VERIFIED_SQL,
+                contactPilotCustodyRequired() ? PILOT_ROTATE_CONTACT_VERIFIED_SQL
+                  : recoveryPreviewEnabled() ? ROTATE_CONTACT_VERIFIED_SQL : LEGACY_ROTATE_CONTACT_VERIFIED_SQL,
               parameters: [
                 input.sourceSessionId,
                 input.newSessionId,
