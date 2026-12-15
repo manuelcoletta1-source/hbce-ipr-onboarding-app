@@ -1,6 +1,7 @@
 import "server-only";
 import {neon} from "@neondatabase/serverless";
 import {stableStringify} from "../ipr-certificate-chain";
+import {START_NOTICE_VERSION,START_NOTICE_SHA256} from "../onboarding-start-notice";
 import {digestRefSha256} from "./hbce-ccl-signing-input";
 import {CONTACT_CRYPTO_PROFILE,authenticateSealedContact} from "./ipr-contact-crypto";
 import {evaluateUatEnvironment,isApprovedUatDatabase,isContactPilotApproved} from "../client-uat-boundary";
@@ -112,7 +113,16 @@ export async function readPilotContactEvidence(authority:OnboardingSessionAuthor
     JOIN hbce_onboarding_session_events prev ON prev.session_id=e.session_id AND prev.event_seq=e.event_seq-1
     WHERE t.session_id=${authority.sessionId} AND t.subject_id=${authority.subjectId} AND t.onboarding_id=${authority.onboardingId}
       AND t.issued_state='CONTACT_VERIFIED' AND s.issued_state='STARTED' AND o.revocation_state='clear'
-      AND s.issued_at<=t.issued_at AND t.issued_at<=statement_timestamp() AND t.absolute_expires_at>statement_timestamp()
+      AND s.issued_at<=t.issued_at AND s.absolute_expires_at>t.issued_at
+      AND t.issued_at<=statement_timestamp() AND t.absolute_expires_at>statement_timestamp()
+      -- Bind the historical STARTED receipt to the exact source session.
+      -- This is a notice observation, not legal approval or an issuance grant.
+      AND (SELECT count(*) FROM hbce_onboarding_start_requests n
+        WHERE n.session_id=s.session_id AND n.subject_id=s.subject_id AND n.onboarding_id=s.onboarding_id)=1
+      AND EXISTS (SELECT 1 FROM hbce_onboarding_start_requests n
+        WHERE n.session_id=s.session_id AND n.subject_id=s.subject_id AND n.onboarding_id=s.onboarding_id
+          AND n.notice_version=${START_NOTICE_VERSION} AND n.notice_sha256=${START_NOTICE_SHA256}
+          AND n.notice_accepted_at=n.created_at AND n.created_at=s.issued_at)
       AND vc.verified_at>=s.issued_at AND vc.verified_at<=e.occurred_at AND e.occurred_at<=t.issued_at
       AND date_trunc('milliseconds',vc.verified_at)=vc.verified_at
       AND date_trunc('milliseconds',e.occurred_at)=e.occurred_at
