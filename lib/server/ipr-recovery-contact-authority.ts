@@ -1,4 +1,9 @@
 import "server-only";
+import {
+  START_NOTICE_VERSION,
+  START_NOTICE_SHA256
+} from "../onboarding-start-notice";
+
 import { evaluateUatEnvironment, isApprovedUatDatabase } from "@/lib/client-uat-boundary";
 
 import {
@@ -48,6 +53,50 @@ export async function assertRecoveryContactAuthority(
   }
 
   const sql = neon(url);
+
+  // New contact qualification must bind to the exact
+  // current acknowledgement, never a historical receipt.
+  if (contactUat) {
+    const receipts = await sql`
+      SELECT 1 AS accepted
+      FROM hbce_onboarding_start_requests r
+      JOIN hbce_onboarding_sessions s
+        ON s.session_id = r.session_id
+        AND s.subject_id = r.subject_id
+        AND s.onboarding_id = r.onboarding_id
+      JOIN hbce_onboardings o
+        ON o.onboarding_id = r.onboarding_id
+        AND o.subject_id = r.subject_id
+      WHERE r.session_id = ${authority.sessionId}
+        AND r.subject_id = ${authority.subjectId}
+        AND r.onboarding_id = ${authority.onboardingId}
+        AND r.notice_version = ${START_NOTICE_VERSION}
+        AND r.notice_sha256 = ${START_NOTICE_SHA256}
+        AND r.notice_accepted_at = r.created_at
+        AND r.created_at = s.issued_at
+        AND s.issued_state = 'STARTED'
+        AND s.absolute_expires_at > statement_timestamp()
+        AND o.revocation_state = 'clear'
+        AND NOT EXISTS (
+          SELECT 1 FROM hbce_onboarding_session_events e
+          WHERE e.session_id = s.session_id
+          AND e.event_type IN (
+            'SESSION_REVOKED',
+            'SESSION_ROTATED',
+            'SESSION_EXPIRED'
+          )
+        )
+      LIMIT 2
+    `;
+
+    if (
+      receipts.length !== 1 ||
+      receipts[0]?.accepted !== 1
+    ) {
+      throw new Error("CONTACT_NOTICE_REQUIRED");
+    }
+  }
+
 
   const rows = await sql`
     SELECT
