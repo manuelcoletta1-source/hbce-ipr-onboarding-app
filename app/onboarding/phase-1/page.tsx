@@ -3,10 +3,10 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 
 import {
-  ONBOARDING_SESSION_COOKIE_NAME,
-  isValidOnboardingSessionCookieToken
+  ONBOARDING_SESSION_COOKIE_NAME
 } from "@/lib/server/onboarding-session-cookie";
 
+import { inspectRegistration } from "@/lib/server/inspect-registration";
 import Phase1Client from "./Phase1Client";
 
 export default async function Phase1Page() {
@@ -17,13 +17,15 @@ export default async function Phase1Page() {
     ONBOARDING_SESSION_COOKIE_NAME
   );
 
-  if (
-    !isValidOnboardingSessionCookieToken(
-      sessionCookie?.value
-    )
-  ) {
-    redirect("/onboarding/start");
+  const state = await inspectRegistration(sessionCookie?.value);
+  if (state === "HOLD") {
+    return <div className="hbce-container"><section className="hbce-card" role="alert">
+      <h1>Sessione da verificare</h1>
+      <p>La verifica non è disponibile. Il modulo dei contatti rimane sospeso.</p>
+      <a className="hbce-btn" href="/onboarding/phase-1">Riprova</a>
+    </section></div>;
   }
+  if (state !== "RESUME") redirect("/onboarding/start");
 
   return (
     <>
@@ -35,16 +37,14 @@ export default async function Phase1Page() {
           </p>
 
           <p>
-            Se non ricevi i codici di verifica
-            oppure la sessione risulta scaduta,
-            torna alla procedura di avvio.
+            Sessione confermata. La verifica dei contatti è distinta dal rilascio del C07.
           </p>
 
           <Link
             className="hbce-btn"
             href="/onboarding/start"
           >
-            Avvio sessione IPR
+            Torna al riepilogo
           </Link>
 
         </section>
