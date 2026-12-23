@@ -1,3 +1,7 @@
+import { cookies } from "next/headers";
+import Link from "next/link";
+import { ONBOARDING_SESSION_COOKIE_NAME } from "@/lib/server/onboarding-session-cookie";
+import { inspectRegistration } from "@/lib/server/inspect-registration";
 import {
   PRIVACY_BOUNDARY_TEXT
 } from "@/lib/constants";
@@ -14,37 +18,6 @@ import {
   OnboardingStepper
 } from "@/components/OnboardingStepper";
 
-import {
-  StatusBadge
-} from "@/components/StatusBadge";
-
-const INITIAL_STATE_ITEMS = [
-  {
-    label:
-      "Registrazione",
-    status:
-      "started"
-  },
-  {
-    label:
-      "Email",
-    status:
-      "pending"
-  },
-  {
-    label:
-      "IPR",
-    status:
-      "not_created"
-  },
-  {
-    label:
-      "Accesso a JOKER-C2",
-    status:
-      "denied"
-  }
-] as const;
-
 const START_BOUNDARIES = [
   "C01 · Account, informativa e contatti verificati",
   "C02 · Profilo minimo e riferimenti necessari",
@@ -54,7 +27,9 @@ const START_BOUNDARIES = [
   "C06 · Prova di controllo della credenziale personale"
 ] as const;
 
-export default function OnboardingStartPage() {
+export default async function OnboardingStartPage() {
+  const jar = await cookies();
+  const state = await inspectRegistration(jar.get(ONBOARDING_SESSION_COOKIE_NAME)?.value);
   return (
     <div className="hbce-container">
       <section className="hbce-hero">
@@ -81,56 +56,30 @@ export default function OnboardingStartPage() {
               Avvio
             </p>
 
-            <h2>
-              Inizia la registrazione
-            </h2>
-
-            <p>
-              Il server genera i riferimenti della sessione dopo aver ricevuto le accettazioni. Questo passaggio non certifica la tua identità.
-            </p>
-
-            <OnboardingStartClient />
+            {state === "RESUME" ? (
+              <>
+                <h2>Riprendi la registrazione</h2>
+                <p>La sessione è attiva. Puoi proseguire con i contatti.</p>
+                <Link prefetch={false} className="hbce-btn hbce-btn--primary" href="/onboarding/phase-1">Continua</Link>
+              </>
+            ) : state === "HOLD" ? (
+              <div role="alert">
+                <h2>Verifica temporaneamente sospesa</h2>
+                <p>Non possiamo confermare lo stato della sessione. Riprova senza avviare una seconda pratica.</p>
+                <a className="hbce-btn" href="/onboarding/start">Ricontrolla</a>
+              </div>
+            ) : (
+              <>
+                <h2>Inizia la registrazione</h2>
+                {state === "RESTART" && <p role="status">La sessione precedente non è più utilizzabile.</p>}
+                <p>Per iniziare invii solo le due accettazioni. Il server crea una sessione personale.</p>
+                <OnboardingStartClient />
+              </>
+            )}
           </div>
 
           <div className="hbce-card hbce-card--soft">
-            <p className="hbce-kicker">
-              Stato previsto dopo l’avvio
-            </p>
-
-            <h2>
-              Sessione iniziale
-            </h2>
-
-            <p>
-              Questo riepilogo descrive lo stato iniziale previsto. Non è una verifica in tempo reale.
-            </p>
-
-            <div className="hbce-card-preview__meta">
-              {INITIAL_STATE_ITEMS.map(
-                (item) => (
-                  <div
-                    className="hbce-meta"
-                    key={item.label}
-                  >
-                    <span className="hbce-meta__label">
-                      {item.label}
-                    </span>
-
-                    <span className="hbce-meta__value">
-                      <StatusBadge
-                        status={
-                          item.status
-                        }
-                      />
-                    </span>
-                  </div>
-                )
-              )}
-            </div>
-
-            <div className="hbce-divider" />
-
-            <h3>Controlli richiesti per C07 · specifica V4.1</h3>
+            <h2>Sei controlli previsti per il C07</h2>
             <ul className="hbce-list">
               {START_BOUNDARIES.map(
                 (boundary) => (
