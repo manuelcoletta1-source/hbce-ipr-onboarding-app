@@ -18,15 +18,6 @@ import {
   OnboardingStepper
 } from "@/components/OnboardingStepper";
 
-const START_BOUNDARIES = [
-  "C01 · Account, informativa e contatti verificati",
-  "C02 · Profilo minimo e riferimenti necessari",
-  "C03 · Identità verificata e provenienza della verifica",
-  "C04 · Riscontro documentale secondo la policy applicabile",
-  "C05 · Verifica della policy e dell’autorità competente",
-  "C06 · Prova di controllo della credenziale personale"
-] as const;
-
 export default async function OnboardingStartPage() {
   const jar = await cookies();
   const state = await inspectRegistration(jar.get(ONBOARDING_SESSION_COOKIE_NAME)?.value);
@@ -79,37 +70,8 @@ export default async function OnboardingStartPage() {
           </div>
 
           <div className="hbce-card hbce-card--soft">
-            <h2>Sei controlli previsti per il C07</h2>
-            <ul className="hbce-list">
-              {START_BOUNDARIES.map(
-                (boundary) => (
-                  <li key={boundary}>
-                    {boundary}
-                  </li>
-                )
-              )}
-            </ul>
-
-            <div className="hbce-divider" />
-
-            <BoundaryNotice
-              title="C07 · Emissione sospesa"
-            >
-              Le fasi precedenti non equivalgono alle sei attestazioni firmate. Anche dopo il rilascio, il certificato da solo non autorizzerà accessi o operazioni.
-            </BoundaryNotice>
+            <OnboardingStepper />
           </div>
-        </div>
-      </section>
-
-      <section className="hbce-section">
-        <div className="hbce-card">
-          <h2>
-            Percorso di registrazione attuale
-          </h2>
-
-          <OnboardingStepper
-            currentStep="start"
-          />
         </div>
       </section>
 
