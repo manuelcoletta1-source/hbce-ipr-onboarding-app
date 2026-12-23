@@ -6,9 +6,7 @@ import {
   useState
 } from "react";
 
-import {
-  useRouter
-} from "next/navigation";
+
 
 import {
   generateBrowserStartIdempotencyKey
@@ -99,13 +97,14 @@ async function readErrorCode(
 }
 
 export function OnboardingStartClient() {
-  const router =
-    useRouter();
+
 
   const idempotencyKeyRef =
     useRef<string | null>(
       null
     );
+
+  const navigatingRef = useRef(false);
 
   const pendingRef =
     useRef(
@@ -159,7 +158,7 @@ export function OnboardingStartClient() {
     event.preventDefault();
 
     if (
-      pendingRef.current
+      pendingRef.current || duplicateConflict
     ) {
       return;
     }
@@ -274,23 +273,18 @@ export function OnboardingStartClient() {
         return;
       }
 
-      idempotencyKeyRef.current =
-        null;
-
-      router.push(
-        "/onboarding/phase-1"
-      );
+      navigatingRef.current = true;
+      window.location.replace("/onboarding/phase-1");
     } catch {
+      navigatingRef.current = false;
       setErrorCode(
         "START_NETWORK_FAILURE"
       );
     } finally {
-      pendingRef.current =
-        false;
-
-      setPending(
-        false
-      );
+      if (!navigatingRef.current) {
+        pendingRef.current = false;
+        setPending(false);
+      }
     }
   }
 
@@ -331,8 +325,7 @@ export function OnboardingStartClient() {
             }}
             type="checkbox"
           />{" "}
-          I accept the operational onboarding
-          terms.
+          Accetto le condizioni operative della registrazione.
         </label>
       </div>
 
@@ -349,8 +342,7 @@ export function OnboardingStartClient() {
             }}
             type="checkbox"
           />{" "}
-          I accept the privacy boundary for
-          the onboarding start operation.
+          Accetto le condizioni di riservatezza per l’avvio della registrazione.
         </label>
       </div>
 
@@ -360,17 +352,18 @@ export function OnboardingStartClient() {
           role="status"
         >
           <p className="hbce-kicker">
-            Start not completed
+            Avvio non confermato
           </p>
 
           <p>
-            The onboarding session was not
-            confirmed. No JOKER-C2 access has
-            been granted.
+            {duplicateConflict
+              ? "Tentativo già registrato. Ricontrolla la sessione prima di riprovare."
+              : errorCode === "CONSENT_REQUIRED"
+                ? "Per procedere servono entrambe le accettazioni."
+                : "Controlla la connessione e riprova. Se il problema continua, ricontrolla la sessione."}
           </p>
-
-          <p className="hbce-mono">
-            error: {errorCode}
+          <p>
+            <a href="/onboarding/start">Ricontrolla la sessione</a>
           </p>
         </div>
       ) : null}
@@ -385,7 +378,7 @@ export function OnboardingStartClient() {
             }
             type="button"
           >
-            Start a new attempt
+            Prepara un nuovo tentativo
           </button>
         </div>
       ) : null}
@@ -393,12 +386,12 @@ export function OnboardingStartClient() {
       <div className="hbce-actions">
         <button
           className="hbce-btn hbce-btn--primary"
-          disabled={pending}
+          disabled={pending || duplicateConflict || !acceptPrivacy || !acceptTerms}
           type="submit"
         >
           {pending
-            ? "Starting onboarding…"
-            : "Start onboarding"}
+            ? "Avvio in corso…"
+            : "Avvia la registrazione"}
         </button>
       </div>
     </form>
