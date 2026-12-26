@@ -98,7 +98,7 @@ async function readErrorCode(
   return "START_REQUEST_FAILED";
 }
 
-export function OnboardingStartClient() {
+export function OnboardingStartClient({ v41 = false }: { v41?: boolean } = {}) {
   const router =
     useRouter();
 
@@ -277,6 +277,7 @@ export function OnboardingStartClient() {
       idempotencyKeyRef.current =
         null;
 
+      if (v41) { window.location.assign("/percorso-ipr?fase=contatti"); return; }
       router.push(
         "/onboarding/phase-1"
       );
